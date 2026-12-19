@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SQL Migration Lock-Risk Checker — Free Offline Zero-Downtime Auditor</title>
+  <meta name="description" content="100% browser-side SQL migration auditor for PostgreSQL, MySQL, and SQLite. Detect table locks, full rewrites, and destructive DDL with zero-downtime rewrite tips.">
+  <link rel="canonical" href="https://tlf2232003-lgtm.github.io/dev-finance-tools/sql-migration-checker.html">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+    .sev { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; }
+    .sev-critical { background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.45); }
+    .sev-high { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.45); }
+    .sev-warn { background: rgba(56,189,248,0.16); color: #38bdf8; border: 1px solid rgba(56,189,248,0.4); }
+    .code-snip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; color: #cbd5e1; background: var(--panel2); padding: 4px 7px; border-radius: 6px; display: block; margin-top: 4px; word-break: break-all; }
+    .tip { font-size: 0.86rem; color: #a7f3d0; margin-top: 4px; }
+    .impact { font-size: 0.86rem; color: var(--muted); }
+    .drop-hint { font-size: 0.84rem; color: var(--muted); }
+    #sqlInput { min-height: 210px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="index.html">DevFinanceTools</a>
+      <div class="nav-links">
+        <a href="index.html">All Tools</a>
+        <a href="openapi-breaking-diff.html">OpenAPI Diff</a>
+        <a href="sql-migration-checker.html">SQL Migration Guard</a>
+        <a href="https://soldevtools.sell.app/product/sql-migration-ci-pro-v10" target="_blank" rel="noopener">Pro CI Gate</a>
+      </div>
+    </nav>
+
+    <h1>SQL Migration Lock-Risk Checker</h1>
+    <p class="sub">100% client-side, zero network calls. Paste or upload a <code>.sql</code> migration (PostgreSQL, MySQL, SQLite, Flyway, Prisma, Alembic, Knex) to catch production table locks and destructive DDL before deployment.</p>
+
+    <div class="panel">
+      <div class="form-grid" style="margin-bottom:12px;">
+        <label>
+          SQL Dialect
+          <select id="dialectSelect">
+            <option value="auto" selected>Auto-detect (Postgres / MySQL)</option>
+            <option value="postgres">PostgreSQL</option>
+            <option value="mysql">MySQL</option>
+            <option value="sqlite">SQLite</option>
+          </select>
+        </label>
+        <label>
+          Upload .sql Migration File
+          <input type="file" id="fileInput" accept=".sql,.txt">
+        </label>
+      </div>
+      <label>
+        SQL Migration Contents
+        <textarea id="sqlInput" placeholder="Paste your SQL migration here..."></textarea>
+      </label>
+      <div class="btn-row">
+        <button id="auditBtn" type="button">Audit Migration</button>
+        <button id="sampleBtn" class="secondary" type="button">Load Sample Risky Postgres Migration</button>
+        <button id="copyMdBtn" class="secondary" type="button">Copy Markdown PR Review Comment</button>
+        <button id="clearBtn" class="secondary" type="button">Clear</button>
+        <span id="copyStatus" class="drop-hint"></span>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">Status</div><div class="v" id="kpiStatus">Ready</div></div>
+      <div class="stat"><div class="k">Critical</div><div class="v err" id="kpiCritical">0</div></div>
+      <div class="stat"><div class="k">High</div><div class="v warn" id="kpiHigh">0</div></div>
+      <div class="stat"><div class="k">Warn</div><div class="v" id="kpiWarn">0</div></div>
+    </div>
+
+    <div class="panel" style="margin-top:18px;">
+      <h2 style="margin:0 0 8px;font-size:1.15rem;">Line-by-Line Findings</h2>
+      <div id="resultsContainer" class="drop-hint">Paste SQL or click "Load Sample Risky Postgres Migration" to run an instant offline audit.</div>
+    </div>
+
+    <div class="cta">
+      <div>
+        <strong>Need automated Git-diff CI gates, SARIF Code Scanning &amp; HTML executive reports?</strong><br>
+        <span style="color:var(--muted);font-size:0.92rem;">SQL Zero-Downtime Migration &amp; CI Gate Pro v1.0 — pure Python stdlib, Flyway/Prisma/Alembic/Knex batch scanning, expiry allowlists, and GitHub Actions / GitLab CI templates.</span>
+      </div>
+      <a class="cta-btn" href="https://soldevtools.sell.app/product/sql-migration-ci-pro-v10" target="_blank" rel="noopener">Get Pro CI Gate ($24)</a>
+    </div>
+
+    <footer>
+      100% browser-side execution &mdash; your SQL schema never leaves your device. Also available as a free <a href="https://github.com/tlf2232003-lgtm/sql-migration-guard" target="_blank" rel="noopener">Python CLI</a> and <a href="https://open-vsx.org/extension/soldevtools/sql-migration-guard" target="_blank" rel="noopener">VS Code / Cursor Extension</a>.
+    </footer>
+  </div>
+
+<script>
+(function () {
+  const SEVERITY_ORDER = { warn: 1, high: 2, critical: 3 };
+  const SAMPLE_SQL = `-- V20260401__orders_refactor.sql (Risky Postgres Migration Example)
+CREATE INDEX idx_orders_customer_email ON orders (customer_email);
+
+ALTER TABLE orders ADD COLUMN billing_region TEXT NOT NULL;
+
+ALTER TABLE orders ALTER COLUMN order_total TYPE NUMERIC(18, 4);
+
+ALTER TABLE orders ADD CONSTRAINT fk_orders_account
+  FOREIGN KEY (account_id) REFERENCES accounts(id);
+
+ALTER TABLE orders ADD CONSTRAINT uq_orders_ref UNIQUE (external_ref);
+
+ALTER TABLE orders RENAME COLUMN legacy_code TO reference_code;
+
+UPDATE orders SET status = 'archived';
+
+DROP TABLE deprecated_order_snapshots;
+`;
+
+  function stripCommentsAndSplit(sql) {
+    const statements = [];
+    let buf = [];
+    let stmtStartLine = null;
+    let i = 0;
+    const n = sql.length;
+    let line = 1;
+    let inSingle = false;
+    let inDouble = false;
+    let dollarTag = null;
+
+    function flush() {
+      const raw = buf.join("").trim();
+      if (raw) statements.push({ text: raw, line: stmtStartLine || 1 });
+      buf = [];
+      stmtStartLine = null;
+    }
+
+    while (i < n) {
+      const ch = sql[i];
+      const nxt = i + 1 < n ? sql[i + 1] : "";
+      if (dollarTag !== null) {
+        if (sql.startsWith(dollarTag, i)) {
+          buf.push(dollarTag);
+          i += dollarTag.length;
+          dollarTag = null;
+          continue;
+        }
+        if (ch === "\n") line += 1;
+        buf.push(ch);
+        i += 1;
+        continue;
+      }
+      if (inSingle) {
+        buf.push(ch);
+        if (ch === "'" && nxt === "'") { buf.push(nxt); i += 2; continue; }
+        if (ch === "'") inSingle = false;
+        else if (ch === "\n") line += 1;
+        i += 1;
+        continue;
+      }
+      if (inDouble) {
+        buf.push(ch);
+        if (ch === '"' && nxt === '"') { buf.push(nxt); i += 2; continue; }
+        if (ch === '"') inDouble = false;
+        else if (ch === "\n") line += 1;
+        i += 1;
+        continue;
+      }
+      if ((ch === "-" && nxt === "-") || ch === "#") {
+        while (i < n && sql[i] !== "\n") i += 1;
+        continue;
+      }
+      if (ch === "/" && nxt === "*") {
+        i += 2;
+        while (i < n) {
+          if (sql[i] === "\n") line += 1;
+          if (sql[i] === "*" && i + 1 < n && sql[i + 1] === "/") { i += 2; break; }
+          i += 1;
+        }
+        buf.push(" ");
+        continue;
+      }
+      if (ch === "$") {
+        const m = sql.slice(i).match(/^\$[A-Za-z0-9_]*\$/);
+        if (m) {
+          if (stmtStartLine === null) stmtStartLine = line;
+          dollarTag = m[0];
+          buf.push(dollarTag);
+          i += dollarTag.length;
+          continue;
+        }
+      }
+      if (ch === "'") { if (stmtStartLine === null) stmtStartLine = line; inSingle = true; buf.push(ch); i += 1; continue; }
+      if (ch === '"') { if (stmtStartLine === null) stmtStartLine = line; inDouble = true; buf.push(ch); i += 1; continue; }
+      if (ch === ";") { flush(); i += 1; continue; }
+      if (ch === "\n") { line += 1; if (buf.length) buf.push(" "); i += 1; continue; }
+      if (!/\s/.test(ch) && stmtStartLine === null) stmtStartLine = line;
+      if (buf.length || !/\s/.test(ch)) buf.push(ch);
+      i += 1;
+    }
+    flush();
+    return statements;
+  }
+
+  function normWs(s) { return s.replace(/\s+/g, " ").trim(); }
+  function snip(s) { const t = normWs(s); return t.length <= 115 ? t : t.slice(0, 112) + "..."; }
+
+  function detectDialect(sql) {
+    const low = sql.toLowerCase();
+    const my = ["engine=innodb", "auto_increment", "modify column", "change column", "unsigned", "algorithm=inplace", "lock tables", "`"].filter((x) => low.includes(x)).length;
+    const pg = ["concurrently", "lock_timeout", "statement_timeout", "not valid", "using index", "serial", "timestamptz", "jsonb", "$$"].filter((x) => low.includes(x)).length;
+    return my > pg && my > 0 ? "mysql" : "postgres";
+  }
+
+  function auditSql(sql, dialect) {
+    const resolved = dialect === "auto" ? detectDialect(sql) : dialect;
+    const stmts = stripCommentsAndSplit(sql);
+    const findings = [];
+    let hasLock = false;
+    let hasStmt = false;
+    let firstDdl = null;
+    const ddlRe = /^(ALTER\s+TABLE|CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+INDEX|DROP\s+TABLE|TRUNCATE|RENAME\s+TABLE|LOCK\s+TABLE|VACUUM\s+FULL|CLUSTER)\b/i;
+
+    for (const stmt of stmts) {
+      const norm = normWs(stmt.text);
+      const u = norm.toUpperCase();
+      const snippet = snip(norm);
+      if (/\bSET\s+(?:LOCAL\s+)?LOCK_TIMEOUT\b/.test(u)) hasLock = true;
+      if (/\bSET\s+(?:LOCAL\s+)?STATEMENT_TIMEOUT\b/.test(u)) hasStmt = true;
+      if (!firstDdl && ddlRe.test(u)) firstDdl = stmt;
+
+      if (/^CREATE\s+(?:UNIQUE\s+)?INDEX\b/.test(u)) {
+        if (resolved === "postgres" && !/\bCONCURRENTLY\b/.test(u)) {
+          findings.push({ line: stmt.line, ruleId: "SQL001", severity: "critical", title: "CREATE INDEX without CONCURRENTLY", lockImpact: "Acquires SHARE lock, blocking all writes until index build completes.", rewriteTip: "CREATE INDEX CONCURRENTLY idx_name ON table_name (col);", snippet });
+        } else if (resolved === "mysql" && !u.includes("ALGORITHM=INPLACE") && !u.includes("LOCK=NONE")) {
+          findings.push({ line: stmt.line, ruleId: "SQL001", severity: "high", title: "MySQL CREATE INDEX without online DDL clauses", lockImpact: "May block writes or copy table if online DDL is unavailable.", rewriteTip: "Append ALGORITHM=INPLACE, LOCK=NONE to fail fast if locking is required.", snippet });
+        }
+      }
+      if (/^DROP\s+INDEX\b/.test(u) && resolved === "postgres" && !/\bCONCURRENTLY\b/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL002", severity: "critical", title: "DROP INDEX without CONCURRENTLY", lockImpact: "Acquires ACCESS EXCLUSIVE lock on the parent table.", rewriteTip: "DROP INDEX CONCURRENTLY IF EXISTS idx_name;", snippet });
+      }
+      if (/^ALTER\s+TABLE\b/.test(u) && /\bADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(?!CONSTRAINT\b|PRIMARY\b|UNIQUE\b|FOREIGN\b|CHECK\b|INDEX\b|KEY\b)/.test(u) && /\bNOT\s+NULL\b/.test(u) && !/\bDEFAULT\b/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL003", severity: "critical", title: "ADD COLUMN NOT NULL without DEFAULT", lockImpact: "Fails on non-empty tables or requires an exclusive lock backfill.", rewriteTip: "Add nullable (or with constant DEFAULT), backfill in batches, then add CHECK (col IS NOT NULL) NOT VALID.", snippet });
+      }
+      if (/^ALTER\s+TABLE\b/.test(u) && /\bADD\s+(?:COLUMN\s+)?/.test(u) && /\bDEFAULT\s+(?:RANDOM|GEN_RANDOM_UUID|UUID_GENERATE_V4|CLOCK_TIMESTAMP|TIMEOFDAY|UUID)\s*\(/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL019", severity: "high", title: "ADD COLUMN with volatile DEFAULT expression", lockImpact: "Triggers full table rewrite under ACCESS EXCLUSIVE lock.", rewriteTip: "Add column nullable without volatile default, set DEFAULT later, and backfill in batches.", snippet });
+      }
+      if (/^ALTER\s+TABLE\b/.test(u) && (/\bALTER\s+(?:COLUMN\s+)?[A-Za-z0-9_"`]+\s+(?:SET\s+DATA\s+)?TYPE\b/.test(u) || /\b(?:MODIFY|CHANGE)\s+(?:COLUMN\s+)?/.test(u))) {
+        findings.push({ line: stmt.line, ruleId: "SQL004", severity: "critical", title: "ALTER COLUMN TYPE / MODIFY COLUMN rewrites table", lockImpact: "Acquires ACCESS EXCLUSIVE lock and rewrites the entire table and indexes.", rewriteTip: "Expand-and-contract: add a new column, dual-write, backfill in batches, swap reads, then drop old column.", snippet });
+      }
+      if (/^ALTER\s+TABLE\b/.test(u) && /\b(?:TYPE|MODIFY\s+(?:COLUMN\s+)?[A-Za-z0-9_"`]+|CHANGE\s+(?:COLUMN\s+)?[A-Za-z0-9_"`]+\s+[A-Za-z0-9_"`]+)\s+(?:VAR)?CHAR(?:ACTER\s+VARYING)?\s*\(\s*\d+\s*\)/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL017", severity: "high", title: "Bounded VARCHAR(n)/CHAR(n) change risks rewrite/truncation", lockImpact: "Scans/rewrites table under exclusive lock and fails on rows exceeding N.", rewriteTip: "Use TEXT + CHECK (char_length(col) <= N) NOT VALID, then VALIDATE CONSTRAINT online.", snippet });
+      }
+      if (/^DROP\s+TABLE\b/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL005", severity: "critical", title: "DROP TABLE causes irreversible data loss", lockImpact: "Acquires ACCESS EXCLUSIVE lock and breaks running app queries immediately.", rewriteTip: "Remove all app references first, archive data, wait a full deploy cycle, then drop in a cleanup migration.", snippet });
+      }
+      if (/^ALTER\s+TABLE\b/.test(u) && /\bDROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?(?!CONSTRAINT\b|INDEX\b|KEY\b|FOREIGN\b|PRIMARY\b|CHECK\b)/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL006", severity: "critical", title: "ALTER TABLE DROP COLUMN breaks running code", lockImpact: "Acquires ACCESS EXCLUSIVE lock and breaks running app queries during rolling deploy.", rewriteTip: "Stop reading/writing the column in app code and deploy first; drop the column in a later release.", snippet });
+      }
+      if (/^TRUNCATE\b/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL007", severity: "critical", title: "TRUNCATE causes immediate data loss & exclusive lock", lockImpact: "Acquires ACCESS EXCLUSIVE lock and deletes all rows instantaneously.", rewriteTip: "Avoid TRUNCATE in production migrations; purge rows in bounded WHERE batches.", snippet });
+      }
+      if (/^ALTER\s+TABLE\b/.test(u) && /\bFOREIGN\s+KEY\b/.test(u) && resolved === "postgres" && !/\bNOT\s+VALID\b/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL008", severity: "high", title: "ADD FOREIGN KEY without NOT VALID", lockImpact: "Acquires SHARE ROW EXCLUSIVE lock on both tables while scanning all rows.", rewriteTip: "ADD CONSTRAINT ... FOREIGN KEY (...) REFERENCES ... NOT VALID; then VALIDATE CONSTRAINT online.", snippet });
+      }
+      if (/^ALTER\s+TABLE\b/.test(u) && /\bADD\s+(?:CONSTRAINT\s+[A-Za-z0-9_"`]+\s+)?CHECK\s*\(/.test(u) && resolved === "postgres" && !/\bNOT\s+VALID\b/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL009", severity: "high", title: "ADD CHECK constraint without NOT VALID", lockImpact: "Acquires ACCESS EXCLUSIVE lock while scanning the full table.", rewriteTip: "ADD CONSTRAINT ... CHECK (...) NOT VALID; then VALIDATE CONSTRAINT online.", snippet });
+      }
+      if (/^ALTER\s+TABLE\b/.test(u) && /\bADD\s+(?:CONSTRAINT\s+[A-Za-z0-9_"`]+\s+)?UNIQUE\b/.test(u) && resolved === "postgres" && !/\bUSING\s+INDEX\b/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL010", severity: "high", title: "ADD UNIQUE constraint without USING INDEX", lockImpact: "Builds unique index inline under ACCESS EXCLUSIVE lock.", rewriteTip: "CREATE UNIQUE INDEX CONCURRENTLY idx_uq ON tbl(col); then ADD CONSTRAINT ... UNIQUE USING INDEX idx_uq;", snippet });
+      }
+      if (/^RENAME\s+TABLE\b/.test(u) || (/^ALTER\s+TABLE\b/.test(u) && /\bRENAME\s+(?:COLUMN\s+|TO\s+)/.test(u))) {
+        findings.push({ line: stmt.line, ruleId: "SQL011", severity: "high", title: "RENAME TABLE / RENAME COLUMN breaks rolling deploys", lockImpact: "Acquires ACCESS EXCLUSIVE lock and breaks queries from older app pods.", rewriteTip: "Expand-and-contract: add new column/table or compatibility VIEW, dual-write, cut over, then remove old name.", snippet });
+      }
+      if (/^LOCK\s+TABLES?\b/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL012", severity: "critical", title: "Explicit LOCK TABLE statement", lockImpact: "Blocks concurrent production traffic and risks connection pool exhaustion.", rewriteTip: "Remove explicit LOCK TABLE and use online DDL with lock_timeout guards.", snippet });
+      }
+      if (/^(?:VACUUM\s+FULL|CLUSTER)\b/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL013", severity: "critical", title: "VACUUM FULL / CLUSTER blocks all table access", lockImpact: "Acquires ACCESS EXCLUSIVE lock for entire physical table rewrite.", rewriteTip: "Use standard VACUUM or online repacking tools outside migrations.", snippet });
+      }
+      if (/^UPDATE\b/.test(u) && !/\bWHERE\b/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL014", severity: "critical", title: "UPDATE without WHERE clause", lockImpact: "Locks and rewrites every row in one transaction, causing bloat and lock storms.", rewriteTip: "Add a WHERE clause and backfill in bounded batches (1,000-5,000 rows per transaction).", snippet });
+      }
+      if (/^DELETE\s+FROM\b/.test(u) && !/\bWHERE\b/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL015", severity: "critical", title: "DELETE FROM without WHERE clause", lockImpact: "Deletes every row in one transaction, causing lock contention and bloat.", rewriteTip: "Add a WHERE filter and delete rows in small batched transactions.", snippet });
+      }
+      if (/^ALTER\s+TABLE\b/.test(u) && /\bSET\s+NOT\s+NULL\b/.test(u)) {
+        findings.push({ line: stmt.line, ruleId: "SQL016", severity: "high", title: "ALTER COLUMN SET NOT NULL scans under exclusive lock", lockImpact: "Scans entire table under ACCESS EXCLUSIVE lock unless backed by validated CHECK.", rewriteTip: "Add CHECK (col IS NOT NULL) NOT VALID, VALIDATE CONSTRAINT online, then SET NOT NULL.", snippet });
+      }
+    }
+
+    if (resolved === "postgres" && firstDdl && (!hasLock || !hasStmt)) {
+      const miss = [];
+      if (!hasLock) miss.push("lock_timeout");
+      if (!hasStmt) miss.push("statement_timeout");
+      findings.push({ line: firstDdl.line, ruleId: "SQL018", severity: "warn", title: "Missing SET " + miss.join(" / ") + " before DDL", lockImpact: "DDL waiting behind a long query queues up and blocks all subsequent table queries.", rewriteTip: "SET lock_timeout = '2s'; SET statement_timeout = '30s';", snippet: snip(firstDdl.text) });
+    }
+
+    findings.sort((a, b) => a.line - b.line || (SEVERITY_ORDER[b.severity] || 0) - (SEVERITY_ORDER[a.severity] || 0) || a.ruleId.localeCompare(b.ruleId));
+    return { dialect: resolved, findings };
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  let lastFindings = [];
+  let lastDialect = "postgres";
+
+  function render() {
+    const sql = document.getElementById("sqlInput").value;
+    const dialect = document.getElementById("dialectSelect").value;
+    const res = auditSql(sql, dialect);
+    lastFindings = res.findings;
+    lastDialect = res.dialect;
+
+    const counts = { critical: 0, high: 0, warn: 0 };
+    for (const f of res.findings) counts[f.severity] += 1;
+
+    document.getElementById("kpiCritical").textContent = counts.critical;
+    document.getElementById("kpiHigh").textContent = counts.high;
+    document.getElementById("kpiWarn").textContent = counts.warn;
+
+    const stEl = document.getElementById("kpiStatus");
+    if (!sql.trim()) {
+      stEl.textContent = "Ready";
+      stEl.className = "v";
+      document.getElementById("resultsContainer").innerHTML = '<span class="drop-hint">Paste SQL or click "Load Sample Risky Postgres Migration" to run an instant offline audit.</span>';
+      return;
+    }
+    if (res.findings.length === 0) {
+      stEl.textContent = "Safe";
+      stEl.className = "v ok";
+      document.getElementById("resultsContainer").innerHTML = '<p class="ok" style="margin:0;font-weight:600;">PASS: No lock-risk or destructive migration hazards detected (' + esc(res.dialect) + ').</p>';
+      return;
+    }
+    if (counts.critical > 0) { stEl.textContent = "Blocked"; stEl.className = "v err"; }
+    else if (counts.high > 0) { stEl.textContent = "High Risk"; stEl.className = "v warn"; }
+    else { stEl.textContent = "Warnings"; stEl.className = "v"; }
+
+    let html = '<table><thead><tr><th>Line</th><th>Severity</th><th>Rule</th><th>Issue, Lock Impact &amp; Zero-Downtime Rewrite</th></tr></thead><tbody>';
+    for (const f of res.findings) {
+      html += '<tr>'
+        + '<td><strong>L' + f.line + '</strong></td>'
+        + '<td><span class="sev sev-' + f.severity + '">' + esc(f.severity) + '</span></td>'
+        + '<td><code>' + esc(f.ruleId) + '</code></td>'
+        + '<td><strong>' + esc(f.title) + '</strong>'
+        + '<code class="code-snip">' + esc(f.snippet) + '</code>'
+        + '<div class="impact"><strong>Impact:</strong> ' + esc(f.lockImpact) + '</div>'
+        + '<div class="tip"><strong>Zero-Downtime Fix:</strong> ' + esc(f.rewriteTip) + '</div>'
+        + '</td></tr>';
+    }
+    html += '</tbody></table>';
+    document.getElementById("resultsContainer").innerHTML = html;
+  }
+
+  function buildMarkdown() {
+    const counts = { critical: 0, high: 0, warn: 0 };
+    for (const f of lastFindings) counts[f.severity] += 1;
+    const status = counts.critical > 0 ? "BLOCKED (CRITICAL)" : counts.high > 0 ? "HIGH RISK" : counts.warn > 0 ? "WARNINGS" : "SAFE";
+    const lines = [
+      "### SQL Migration Lock-Risk Audit (" + status + ")",
+      "",
+      "Dialect: `" + lastDialect + "` | **Critical:** " + counts.critical + " | **High:** " + counts.high + " | **Warn:** " + counts.warn,
+      "",
+    ];
+    if (!lastFindings.length) {
+      lines.push("No zero-downtime or lock-risk hazards detected.");
+      return lines.join("\n");
+    }
+    lines.push("| Line | Severity | Rule | Issue | Zero-Downtime Rewrite Tip |");
+    lines.push("|---:|---|---|---|---|");
+    for (const f of lastFindings) {
+      lines.push("| " + f.line + " | **" + f.severity.toUpperCase() + "** | `" + f.ruleId + "` | " + f.title + " | " + f.rewriteTip + " |");
+    }
+    lines.push("", "_Audited offline with [SQL Migration Lock-Risk Checker](https://tlf2232003-lgtm.github.io/dev-finance-tools/sql-migration-checker.html)_");
+    return lines.join("\n");
+  }
+
+  document.getElementById("auditBtn").addEventListener("click", render);
+  document.getElementById("dialectSelect").addEventListener("change", render);
+  document.getElementById("sqlInput").addEventListener("input", render);
+  document.getElementById("sampleBtn").addEventListener("click", () => {
+    document.getElementById("dialectSelect").value = "postgres";
+    document.getElementById("sqlInput").value = SAMPLE_SQL;
+    render();
+  });
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    document.getElementById("sqlInput").value = "";
+    document.getElementById("copyStatus").textContent = "";
+    render();
+  });
+  document.getElementById("fileInput").addEventListener("change", (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      document.getElementById("sqlInput").value = String(reader.result || "");
+      render();
+    };
+    reader.readAsText(file);
+  });
+  document.getElementById("copyMdBtn").addEventListener("click", async () => {
+    render();
+    const md = buildMarkdown();
+    try {
+      await navigator.clipboard.writeText(md);
+      document.getElementById("copyStatus").textContent = "Copied Markdown PR review comment!";
+    } catch (_) {
+      document.getElementById("copyStatus").textContent = "Clipboard blocked — select & copy from console.";
+    }
+  });
+})();
+</script>
+</body>
+</html>
