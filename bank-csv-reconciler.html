@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bank &amp; Stripe/PayPal CSV Reconciler — Free Offline Browser Tool</title>
+  <meta name="description" content="Free 100% client-side Bank, Stripe, PayPal, and Invoice CSV reconciler. Auto-normalizes dates and amounts, detects duplicates, computes net variance, and exports clean CSVs with zero data leaving your browser.">
+  <link rel="canonical" href="https://tlf2232003-lgtm.github.io/dev-finance-tools/bank-csv-reconciler.html">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .drop-zone {
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: rgba(26, 35, 51, 0.45);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .drop-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .drop-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+      align-items: center;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 18px;
+      margin-bottom: 10px;
+    }
+    .tab-btn {
+      background: var(--panel2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 13px;
+      font-size: 0.86rem;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #06101c;
+      border-color: var(--accent);
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+    .pill-ok { background: rgba(34, 197, 94, 0.18); color: var(--accent2); }
+    .pill-warn { background: rgba(245, 158, 11, 0.18); color: var(--warn); }
+    .pill-err { background: rgba(239, 68, 68, 0.18); color: var(--danger); }
+    .table-wrap { overflow-x: auto; }
+    .file-input { display: none; }
+    .small-note { font-size: 0.82rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="index.html">DevFinanceTools</a>
+      <div class="nav-links">
+        <a href="index.html">All Tools</a>
+        <a href="invoice-csv-cleaner.html">Invoice CSV Auditor</a>
+        <a href="bank-csv-reconciler.html">Bank CSV Reconciler</a>
+        <a href="https://pypi.org/project/bank-csv-reconcile/" target="_blank" rel="noopener">PyPI CLI</a>
+        <a href="https://soldevtools.sell.app/product/bank-stripe-reconcile-pro-v10" target="_blank" rel="noopener">Pro Toolkit</a>
+      </div>
+    </nav>
+
+    <h1>Bank &amp; Stripe/PayPal CSV Auto-Reconciler</h1>
+    <p class="sub">100% client-side, zero network calls. Drag &amp; drop or paste your Bank statement CSV and Stripe/PayPal/Invoice CSV to normalize dates &amp; amounts, catch duplicates, and reconcile variances offline.</p>
+
+    <div class="panel">
+      <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));">
+        <div class="drop-zone" id="bankDrop">
+          <div class="drop-header">
+            <strong>1. Bank Statement CSV</strong>
+            <label style="display:inline-flex; flex-direction:row; align-items:center; gap:6px; cursor:pointer; color:var(--accent); font-size:0.84rem;">
+              Choose .csv file
+              <input type="file" id="bankFile" class="file-input" accept=".csv,.tsv,.txt">
+            </label>
+          </div>
+          <textarea id="bankInput" placeholder="Drop a Bank CSV here or paste rows (Date, Description, Amount or Debit/Credit)..."></textarea>
+        </div>
+
+        <div class="drop-zone" id="ledgerDrop">
+          <div class="drop-header">
+            <strong>2. Stripe / PayPal / Invoice CSV</strong>
+            <label style="display:inline-flex; flex-direction:row; align-items:center; gap:6px; cursor:pointer; color:var(--accent); font-size:0.84rem;">
+              Choose .csv file
+              <input type="file" id="ledgerFile" class="file-input" accept=".csv,.tsv,.txt">
+            </label>
+          </div>
+          <textarea id="ledgerInput" placeholder="Drop a Stripe, PayPal, or Invoice CSV here or paste rows..."></textarea>
+        </div>
+      </div>
+
+      <div class="form-grid" style="margin-top:14px;">
+        <label>
+          Amount Tolerance ($)
+          <input type="number" id="amtTol" value="0.05" step="0.01" min="0">
+        </label>
+        <label>
+          Max Settlement Window (Days)
+          <input type="number" id="maxDays" value="3" step="1" min="0" max="30">
+        </label>
+      </div>
+
+      <div class="btn-row">
+        <button id="runBtn">Reconcile CSVs</button>
+        <button class="secondary" id="sampleBtn">Load Sample Data</button>
+        <button class="secondary" id="dlBankBtn" disabled>Download Normalized Bank CSV</button>
+        <button class="secondary" id="dlLedgerBtn" disabled>Download Normalized Ledger CSV</button>
+        <span class="small-note">Runs 100% locally in your browser.</span>
+      </div>
+    </div>
+
+    <div id="resultsSection" style="display:none;">
+      <div class="stats">
+        <div class="stat">
+          <div class="k">Matched Pairs</div>
+          <div class="v ok" id="kpiMatched">0</div>
+        </div>
+        <div class="stat">
+          <div class="k">Unmatched Bank</div>
+          <div class="v warn" id="kpiUnmBank">0</div>
+        </div>
+        <div class="stat">
+          <div class="k">Unmatched Ledger</div>
+          <div class="v warn" id="kpiUnmLedger">0</div>
+        </div>
+        <div class="stat">
+          <div class="k">Duplicates Flagged</div>
+          <div class="v err" id="kpiDups">0</div>
+        </div>
+        <div class="stat">
+          <div class="k">Net Variance (Bank - Ledger)</div>
+          <div class="v" id="kpiVariance">$0.00</div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:18px;">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="matched">Matched Pairs</button>
+          <button class="tab-btn" data-tab="unmBank">Unmatched Bank</button>
+          <button class="tab-btn" data-tab="unmLedger">Unmatched Ledger</button>
+          <button class="tab-btn" data-tab="dups">Duplicates</button>
+        </div>
+        <div class="table-wrap" id="diffTableWrap"></div>
+      </div>
+    </div>
+
+    <div class="cta">
+      <div>
+        <strong>Need multi-account OFX/QIF import, automatic Stripe/PayPal fee-gap matching &amp; Excel reports?</strong><br>
+        <span style="color:var(--muted);font-size:0.92rem;">Upgrade to <strong>Bank &amp; Stripe/PayPal Auto-Reconciler Pro v1.0</strong> ($24 one-time) — includes recurring anomaly detection, styled HTML &amp; multi-sheet .xlsx workbooks, and QuickBooks/Xero clean CSV export.</span>
+      </div>
+      <a class="cta-btn" href="https://soldevtools.sell.app/product/bank-stripe-reconcile-pro-v10" target="_blank" rel="noopener">Get Pro Toolkit ($24) &rarr;</a>
+    </div>
+
+    <footer>
+      100% browser-side processing &mdash; zero data leaves your device. Also available as a free Python CLI (<a href="https://pypi.org/project/bank-csv-reconcile/" target="_blank" rel="noopener">bank-csv-reconcile</a>) and VS Code / Cursor extension (<a href="https://github.com/tlf2232003-lgtm/vscode-csv-ledger-inspector" target="_blank" rel="noopener">CSV &amp; Ledger Inspector</a>).
+    </footer>
+  </div>
+
+  <script>
+  (function () {
+    "use strict";
+
+    var DATE_HINTS = ["date", "posted", "posting date", "transaction date", "created", "settlement", "timestamp"];
+    var DESC_HINTS = ["description", "merchant", "vendor", "payee", "name", "memo", "customer", "details"];
+    var AMT_HINTS = ["amount", "net", "total", "value", "gross", "amt"];
+    var DEBIT_HINTS = ["debit", "withdrawal", "outflow", "paid out"];
+    var CREDIT_HINTS = ["credit", "deposit", "inflow", "paid in"];
+
+    var lastNormalizedBank = [];
+    var lastNormalizedLedger = [];
+    var lastReport = null;
+    var activeTab = "matched";
+
+    function detectDelimiter(text) {
+      var lines = text.split(/\r?\n/).filter(function (l) { return l.trim().length > 0; }).slice(0, 12);
+      if (!lines.length) return ",";
+      var candidates = [",", ";", "\t", "|"];
+      var best = ",", bestScore = -1;
+      candidates.forEach(function (d) {
+        var counts = lines.map(function (l) { return parseLine(l, d).length - 1; });
+        var nonZero = counts.filter(function (c) { return c > 0; });
+        if (!nonZero.length) return;
+        var consistent = counts.filter(function (c) { return c === counts[0] && c > 0; }).length;
+        var score = consistent * 100 + nonZero.reduce(function (a, b) { return a + b; }, 0);
+        if (score > bestScore) { bestScore = score; best = d; }
+      });
+      return best;
+    }
+
+    function parseLine(line, delim) {
+      var out = [], cur = "", inQ = false;
+      for (var i = 0; i < line.length; i++) {
+        var ch = line[i];
+        if (inQ) {
+          if (ch === '"') {
+            if (i + 1 < line.length && line[i + 1] === '"') { cur += '"'; i++; }
+            else { inQ = false; }
+          } else { cur += ch; }
+        } else if (ch === '"') { inQ = true; }
+        else if (ch === delim) { out.push(cur); cur = ""; }
+        else { cur += ch; }
+      }
+      out.push(cur);
+      return out;
+    }
+
+    function findCol(headers, hints) {
+      var low = headers.map(function (h) { return h.trim().toLowerCase(); });
+      for (var i = 0; i < hints.length; i++) {
+        var exact = low.indexOf(hints[i]);
+        if (exact !== -1) return exact;
+      }
+      for (var j = 0; j < hints.length; j++) {
+        for (var k = 0; k < low.length; k++) {
+          if (low[k].indexOf(hints[j]) !== -1) return k;
+        }
+      }
+      return -1;
+    }
+
+    function normalizeDate(raw) {
+      var s = (raw || "").trim();
+      if (!s) return "";
+      var iso = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/);
+      if (iso) {
+        return iso[1] + "-" + String(iso[2]).padStart(2, "0") + "-" + String(iso[3]).padStart(2, "0");
+      }
+      var mdy = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/);
+      if (mdy) {
+        var a = parseInt(mdy[1], 10), b = parseInt(mdy[2], 10), y = parseInt(mdy[3], 10);
+        if (y < 100) y += 2000;
+        var month = a > 12 ? b : a;
+        var day = a > 12 ? a : b;
+        return y + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+      }
+      var parsed = new Date(s);
+      if (!isNaN(parsed.getTime())) {
+        return parsed.toISOString().slice(0, 10);
+      }
+      return s;
+    }
+
+    function parseAmount(raw) {
+      if (raw === undefined || raw === null) return null;
+      var s = String(raw).trim();
+      if (!s || s === "-" || s === "--") return null;
+      var neg = false;
+      if (s[0] === "(" && s[s.length - 1] === ")") { neg = true; s = s.slice(1, -1).trim(); }
+      if (s[s.length - 1] === "-") { neg = true; s = s.slice(0, -1).trim(); }
+      if (s[0] === "-") { neg = true; s = s.slice(1).trim(); }
+      else if (s[0] === "+") { s = s.slice(1).trim(); }
+      s = s.replace(/[A-Za-z$€£¥₹\s]/g, "");
+      if (!s) return null;
+      if (s.indexOf(",") !== -1 && s.indexOf(".") !== -1) {
+        if (s.lastIndexOf(",") > s.lastIndexOf(".")) s = s.replace(/\./g, "").replace(",", ".");
+        else s = s.replace(/,/g, "");
+      } else if (s.indexOf(",") !== -1) {
+        var parts = s.split(",");
+        if (parts.length === 2 && parts[1].length <= 2) s = s.replace(",", ".");
+        else s = s.replace(/,/g, "");
+      }
+      var num = Number(s);
+      if (!isFinite(num)) return null;
+      return Math.round((neg ? -Math.abs(num) : num) * 100) / 100;
+    }
+
+    function cleanVendor(desc) {
+      var s = (desc || "").replace(/\s+/g, " ").trim();
+      s = s.replace(/^(?:pos\s+purchase|debit\s+card|ach\s+debit|ach\s+credit|stripe\*|paypal\s*\*|sq\s*\*)\s*/i, "");
+      s = s.replace(/(?:\s+#\d+|\s+\*+\d{2,6})$/i, "").trim();
+      return s || desc;
+    }
+
+    function parseCsv(text) {
+      var clean = text.replace(/^\uFEFF/, "");
+      var delim = detectDelimiter(clean);
+      var lines = clean.split(/\r?\n/).filter(function (l) { return l.trim().length > 0; });
+      if (lines.length < 2) return [];
+      var headers = parseLine(lines[0], delim);
+      var dIdx = findCol(headers, DATE_HINTS);
+      var descIdx = findCol(headers, DESC_HINTS);
+      var amtIdx = findCol(headers, AMT_HINTS);
+      var debIdx = findCol(headers, DEBIT_HINTS);
+      var credIdx = findCol(headers, CREDIT_HINTS);
+
+      var txs = [];
+      for (var i = 1; i < lines.length; i++) {
+        var cols = parseLine(lines[i], delim);
+        var amt = null;
+        if (amtIdx !== -1 && cols[amtIdx] && cols[amtIdx].trim()) {
+          amt = parseAmount(cols[amtIdx]);
+        } else if (debIdx !== -1 || credIdx !== -1) {
+          var dv = debIdx !== -1 ? parseAmount(cols[debIdx]) : null;
+          var cv = credIdx !== -1 ? parseAmount(cols[credIdx]) : null;
+          if (dv !== null && cv !== null) amt = Math.round((cv - Math.abs(dv)) * 100) / 100;
+          else if (cv !== null) amt = Math.abs(cv);
+          else if (dv !== null) amt = -Math.abs(dv);
+        }
+        if (amt === null) continue;
+        var desc = descIdx !== -1 && cols[descIdx] ? cols[descIdx].trim() : "";
+        txs.push({
+          row: i + 1,
+          date: dIdx !== -1 ? normalizeDate(cols[dIdx]) : "",
+          vendor: cleanVendor(desc),
+          description: desc,
+          amount: amt
+        });
+      }
+      return txs;
+    }
+
+    function dayDiff(d1, d2) {
+      var t1 = Date.parse(d1), t2 = Date.parse(d2);
+      if (isNaN(t1) || isNaN(t2)) return d1 === d2 ? 0 : 999;
+      return Math.round(Math.abs(t1 - t2) / 86400000);
+    }
+
+    function tokenSim(a, b) {
+      var ta = (a || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim().split(/\s+/).filter(Boolean);
+      var tb = (b || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").trim().split(/\s+/).filter(Boolean);
+      if (!ta.length || !tb.length) return 0;
+      var sa = new Set(ta), sb = new Set(tb), inter = 0;
+      sa.forEach(function (w) { if (sb.has(w)) inter++; });
+      var union = new Set(ta.concat(tb)).size;
+      return union ? inter / union : 0;
+    }
+
+    function findDuplicates(txs, sourceLabel) {
+      var dups = [];
+      var flagged = new Set();
+      for (var i = 0; i < txs.length; i++) {
+        if (flagged.has(i)) continue;
+        for (var j = i + 1; j < txs.length; j++) {
+          if (flagged.has(j)) continue;
+          if (txs[i].amount !== txs[j].amount) continue;
+          var dd = dayDiff(txs[i].date, txs[j].date);
+          if (dd > 1) continue;
+          var exact = dd === 0 && txs[i].description.toLowerCase() === txs[j].description.toLowerCase();
+          var sim = Math.max(tokenSim(txs[i].description, txs[j].description), tokenSim(txs[i].vendor, txs[j].vendor));
+          if (exact || sim >= 0.6) {
+            flagged.add(j);
+            dups.push({
+              source: sourceLabel,
+              kind: exact ? "Exact" : "Near",
+              rowA: txs[i].row,
+              rowB: txs[j].row,
+              dateA: txs[i].date,
+              dateB: txs[j].date,
+              amount: txs[i].amount,
+              descA: txs[i].description,
+              descB: txs[j].description
+            });
+          }
+        }
+      }
+      return dups;
+    }
+
+    function reconcile(bank, ledger, amtTol, maxDays) {
+      var cands = [];
+      for (var bi = 0; bi < bank.length; bi++) {
+        for (var li = 0; li < ledger.length; li++) {
+          var adiff = Math.abs(bank[bi].amount - ledger[li].amount);
+          if (adiff > amtTol + 1e-9) continue;
+          var ddiff = dayDiff(bank[bi].date, ledger[li].date);
+          if (ddiff > maxDays) continue;
+          var sim = Math.max(tokenSim(bank[bi].description, ledger[li].description), tokenSim(bank[bi].vendor, ledger[li].vendor));
+          cands.push({ bi: bi, li: li, adiff: adiff, ddiff: ddiff, sim: sim });
+        }
+      }
+      cands.sort(function (x, y) {
+        if (x.adiff !== y.adiff) return x.adiff - y.adiff;
+        if (x.ddiff !== y.ddiff) return x.ddiff - y.ddiff;
+        return y.sim - x.sim;
+      });
+      var mBank = new Set(), mLedger = new Set(), matched = [];
+      cands.forEach(function (c) {
+        if (mBank.has(c.bi) || mLedger.has(c.li)) return;
+        mBank.add(c.bi);
+        mLedger.add(c.li);
+        matched.push({
+          bank: bank[c.bi],
+          ledger: ledger[c.li],
+          dayDiff: c.ddiff,
+          amtDiff: Math.round((bank[c.bi].amount - ledger[c.li].amount) * 100) / 100
+        });
+      });
+      var unmBank = bank.filter(function (_, idx) { return !mBank.has(idx); });
+      var unmLedger = ledger.filter(function (_, idx) { return !mLedger.has(idx); });
+      var bankSum = bank.reduce(function (s, t) { return s + t.amount; }, 0);
+      var ledgerSum = ledger.reduce(function (s, t) { return s + t.amount; }, 0);
+      var dups = findDuplicates(bank, "Bank").concat(findDuplicates(ledger, "Ledger"));
+
+      return {
+        matched: matched,
+        unmBank: unmBank,
+        unmLedger: unmLedger,
+        dups: dups,
+        netVariance: Math.round((bankSum - ledgerSum) * 100) / 100
+      };
+    }
+
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function fmtAmt(n) {
+      var sign = n < 0 ? "-" : "";
+      return sign + "$" + Math.abs(n).toFixed(2);
+    }
+
+    function renderTable() {
+      var wrap = document.getElementById("diffTableWrap");
+      if (!lastReport) return;
+      var html = "";
+      if (activeTab === "matched") {
+        if (!lastReport.matched.length) {
+          wrap.innerHTML = '<p class="small-note">No matched pairs within the current tolerance and date window.</p>';
+          return;
+        }
+        html = "<table><thead><tr><th>Status</th><th>Bank Date</th><th>Ledger Date</th><th>Days</th><th>Bank Amt</th><th>Ledger Amt</th><th>Diff</th><th>Bank Description</th><th>Ledger Description</th></tr></thead><tbody>";
+        lastReport.matched.forEach(function (m) {
+          html += "<tr><td><span class='pill pill-ok'>Matched</span></td><td>" + esc(m.bank.date) + "</td><td>" + esc(m.ledger.date) + "</td><td>" + m.dayDiff + "</td><td>" + fmtAmt(m.bank.amount) + "</td><td>" + fmtAmt(m.ledger.amount) + "</td><td>" + fmtAmt(m.amtDiff) + "</td><td>" + esc(m.bank.description) + "</td><td>" + esc(m.ledger.description) + "</td></tr>";
+        });
+        html += "</tbody></table>";
+      } else if (activeTab === "unmBank") {
+        if (!lastReport.unmBank.length) {
+          wrap.innerHTML = '<p class="small-note">All bank statement rows matched!</p>';
+          return;
+        }
+        html = "<table><thead><tr><th>Status</th><th>Row</th><th>Date</th><th>Vendor</th><th>Description</th><th>Amount</th></tr></thead><tbody>";
+        lastReport.unmBank.forEach(function (r) {
+          html += "<tr><td><span class='pill pill-warn'>Unmatched Bank</span></td><td>" + r.row + "</td><td>" + esc(r.date) + "</td><td>" + esc(r.vendor) + "</td><td>" + esc(r.description) + "</td><td>" + fmtAmt(r.amount) + "</td></tr>";
+        });
+        html += "</tbody></table>";
+      } else if (activeTab === "unmLedger") {
+        if (!lastReport.unmLedger.length) {
+          wrap.innerHTML = '<p class="small-note">All ledger rows matched!</p>';
+          return;
+        }
+        html = "<table><thead><tr><th>Status</th><th>Row</th><th>Date</th><th>Vendor</th><th>Description</th><th>Amount</th></tr></thead><tbody>";
+        lastReport.unmLedger.forEach(function (r) {
+          html += "<tr><td><span class='pill pill-warn'>Unmatched Ledger</span></td><td>" + r.row + "</td><td>" + esc(r.date) + "</td><td>" + esc(r.vendor) + "</td><td>" + esc(r.description) + "</td><td>" + fmtAmt(r.amount) + "</td></tr>";
+        });
+        html += "</tbody></table>";
+      } else {
+        if (!lastReport.dups.length) {
+          wrap.innerHTML = '<p class="small-note">No exact or near-duplicate rows detected.</p>';
+          return;
+        }
+        html = "<table><thead><tr><th>Source</th><th>Type</th><th>Rows</th><th>Dates</th><th>Amount</th><th>Descriptions</th></tr></thead><tbody>";
+        lastReport.dups.forEach(function (d) {
+          html += "<tr><td>" + esc(d.source) + "</td><td><span class='pill pill-err'>" + esc(d.kind) + "</span></td><td>" + d.rowA + " &amp; " + d.rowB + "</td><td>" + esc(d.dateA) + " / " + esc(d.dateB) + "</td><td>" + fmtAmt(d.amount) + "</td><td>" + esc(d.descA) + " / " + esc(d.descB) + "</td></tr>";
+        });
+        html += "</tbody></table>";
+      }
+      wrap.innerHTML = html;
+    }
+
+    function runReconcile() {
+      var bankText = document.getElementById("bankInput").value;
+      var ledgerText = document.getElementById("ledgerInput").value;
+      var amtTol = Math.max(0, Number(document.getElementById("amtTol").value) || 0);
+      var maxDays = Math.max(0, parseInt(document.getElementById("maxDays").value, 10) || 0);
+
+      lastNormalizedBank = parseCsv(bankText);
+      lastNormalizedLedger = parseCsv(ledgerText);
+      lastReport = reconcile(lastNormalizedBank, lastNormalizedLedger, amtTol, maxDays);
+
+      document.getElementById("kpiMatched").textContent = String(lastReport.matched.length);
+      document.getElementById("kpiUnmBank").textContent = String(lastReport.unmBank.length);
+      document.getElementById("kpiUnmLedger").textContent = String(lastReport.unmLedger.length);
+      document.getElementById("kpiDups").textContent = String(lastReport.dups.length);
+      var varEl = document.getElementById("kpiVariance");
+      varEl.textContent = fmtAmt(lastReport.netVariance);
+      varEl.className = "v " + (Math.abs(lastReport.netVariance) < 0.01 ? "ok" : "warn");
+
+      document.getElementById("dlBankBtn").disabled = !lastNormalizedBank.length;
+      document.getElementById("dlLedgerBtn").disabled = !lastNormalizedLedger.length;
+      document.getElementById("resultsSection").style.display = "block";
+      renderTable();
+    }
+
+    function downloadNormalized(rows, filename) {
+      var lines = ["date,vendor,description,amount"];
+      rows.forEach(function (r) {
+        function q(v) { return '"' + String(v || "").replace(/"/g, '""') + '"'; }
+        lines.push([r.date, q(r.vendor), q(r.description), r.amount.toFixed(2)].join(","));
+      });
+      var blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function wireDrop(zoneId, fileId, textareaId) {
+      var zone = document.getElementById(zoneId);
+      var fileInput = document.getElementById(fileId);
+      var ta = document.getElementById(textareaId);
+      function loadFile(file) {
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function (e) { ta.value = e.target.result || ""; };
+        reader.readAsText(file);
+      }
+      fileInput.addEventListener("change", function (e) { loadFile(e.target.files[0]); });
+      zone.addEventListener("dragover", function (e) { e.preventDefault(); zone.classList.add("dragover"); });
+      zone.addEventListener("dragleave", function () { zone.classList.remove("dragover"); });
+      zone.addEventListener("drop", function (e) {
+        e.preventDefault();
+        zone.classList.remove("dragover");
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+      });
+    }
+
+    wireDrop("bankDrop", "bankFile", "bankInput");
+    wireDrop("ledgerDrop", "ledgerFile", "ledgerInput");
+
+    document.getElementById("runBtn").addEventListener("click", runReconcile);
+    document.getElementById("dlBankBtn").addEventListener("click", function () {
+      downloadNormalized(lastNormalizedBank, "bank-normalized.csv");
+    });
+    document.getElementById("dlLedgerBtn").addEventListener("click", function () {
+      downloadNormalized(lastNormalizedLedger, "ledger-normalized.csv");
+    });
+
+    document.getElementById("sampleBtn").addEventListener("click", function () {
+      document.getElementById("bankInput").value = [
+        "Posted Date,Description,Amount",
+        "03/03/2026,STRIPE* PAYOUT SETTLEMENT,$1,452.30",
+        "03/04/2026,PAYPAL *TRANSFER DEPOSIT,$389.00",
+        "03/05/2026,POS PURCHASE AWS CLOUD #4421,($128.50)",
+        "03/05/2026,POS PURCHASE AWS CLOUD #4421,($128.50)",
+        "03/07/2026,MONTHLY WIRE SERVICE FEE,($25.00)"
+      ].join("\n");
+      document.getElementById("ledgerInput").value = [
+        "Created,Customer,Net",
+        "2026-03-01,Stripe Batch Payout,1452.32",
+        "2026-03-04,PayPal Settlement,389.00",
+        "2026-03-05,AWS Cloud Services,-128.50",
+        "2026-03-08,Invoice #1049 Pending,650.00"
+      ].join("\n");
+      runReconcile();
+    });
+
+    document.querySelectorAll(".tab-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        document.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        activeTab = btn.getAttribute("data-tab");
+        renderTable();
+      });
+    });
+  })();
+  <\/script>
+</body>
+</html>
