@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solana Priority Fee & Compute Unit (CU) Calculator</title>
+  <meta name="description" content="Calculate exact Solana priority fees in lamports, SOL, and USD from compute unit limits and micro-lamports per CU.">
+  <link rel="canonical" href="https://tlf2232003-lgtm.github.io/dev-finance-tools/solana-priority-fee-calculator.html">
+  <meta property="og:title" content="Solana Priority Fee & Compute Unit (CU) Calculator">
+  <meta property="og:description" content="Calculate exact Solana priority fees in lamports, SOL, and USD from compute unit limits and micro-lamports per CU.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://tlf2232003-lgtm.github.io/dev-finance-tools/solana-priority-fee-calculator.html">
+  <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Solana Priority Fee Calculator", "url": "https://tlf2232003-lgtm.github.io/dev-finance-tools/solana-priority-fee-calculator.html", "applicationCategory": "DeveloperApplication", "operatingSystem": "Any", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="index.html">DevFinanceTools</a>
+      <div class="nav-links">
+        <a href="llm-cost-calculator.html">LLM API Cost</a>
+        <a href="perp-funding-liquidation-calculator.html">Perp Margin &amp; Funding</a>
+        <a href="invoice-csv-cleaner.html">Invoice CSV Auditor</a>
+        <a href="solana-priority-fee-calculator.html">Solana Priority Fee</a>
+        <a href="https://soldevtools.sell.app" target="_blank" rel="noopener">Pro Toolkits</a>
+      </div>
+    </nav>
+    
+<h1>Solana Priority Fee &amp; Compute Unit Calculator</h1>
+<p class="sub">Convert micro-lamports per compute unit (CU) and compute budget limits into exact SOL and USD fees per transaction and per batch.</p>
+<div class="panel">
+  <div class="form-grid">
+    <label>Compute Unit Limit (CU) <input id="cu" type="number" value="200000" min="1"></label>
+    <label>Priority Fee (micro-lamports / CU) <input id="ulamp" type="number" value="50000" min="0"></label>
+    <label>SOL Price (USD) <input id="solUsd" type="number" value="180" step="any"></label>
+    <label>Transactions per Day <input id="txDay" type="number" value="1000" min="1"></label>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="k">Priority Fee / Tx (SOL)</div><div class="v" id="pSol">-</div></div>
+    <div class="stat"><div class="k">Total Fee / Tx (incl. 5k base)</div><div class="v ok" id="tSol">-</div></div>
+    <div class="stat"><div class="k">Cost / Tx (USD)</div><div class="v" id="tUsd">-</div></div>
+    <div class="stat"><div class="k">Monthly Fee Spend (USD)</div><div class="v warn" id="mUsd">-</div></div>
+  </div>
+</div>
+<div class="cta">
+  <div>
+    <strong>Need live multi-RPC fee percentiles &amp; Jito tip telemetry?</strong><br>
+    <span style="color:var(--muted);font-size:0.92rem;">Solana RPC &amp; Priority Fee Pro Toolkit ($19, PayPal / Crypto).</span>
+  </div>
+  <a class="cta-btn" href="https://soldevtools.sell.app/product/solana-rpc-priority-fee-pro-toolkit-v10" target="_blank" rel="noopener">Get Pro Toolkit ($19)</a>
+</div>
+<script>
+function calc() {
+  const cu = Math.max(0, +document.getElementById("cu").value || 0);
+  const ulamp = Math.max(0, +document.getElementById("ulamp").value || 0);
+  const solUsd = Math.max(0, +document.getElementById("solUsd").value || 0);
+  const txDay = Math.max(0, +document.getElementById("txDay").value || 0);
+  const pLamp = (cu * ulamp) / 1e6;
+  const pSol = pLamp / 1e9;
+  const tSol = (pLamp + 5000) / 1e9;
+  const tUsd = tSol * solUsd;
+  const mUsd = tUsd * txDay * 30;
+  document.getElementById("pSol").textContent = pSol.toFixed(6) + " SOL";
+  document.getElementById("tSol").textContent = tSol.toFixed(6) + " SOL";
+  document.getElementById("tUsd").textContent = "$" + tUsd.toFixed(5);
+  document.getElementById("mUsd").textContent = "$" + mUsd.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+["cu","ulamp","solUsd","txDay"].forEach(id => document.getElementById(id).addEventListener("input", calc));
+calc();
+</script>
+
+    <footer>
+      100% browser-side calculators &mdash; no data leaves your device. Built by <a href="https://github.com/tlf2232003-lgtm" target="_blank" rel="noopener">tlf2232003-lgtm</a>. Need CLI automation, batch processing, and audit exports? Browse <a href="https://soldevtools.sell.app" target="_blank" rel="noopener">Pro Toolkits (PayPal &amp; Crypto)</a>.
+    </footer>
+  </div>
+</body>
+</html>

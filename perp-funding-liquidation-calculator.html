@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Perpetual Futures Funding Rate & Liquidation Price Calculator</title>
+  <meta name="description" content="Free Binance USDT-M perpetual futures calculator for liquidation price, initial margin, 8-hour funding fees, and annualized funding rate APR.">
+  <link rel="canonical" href="https://tlf2232003-lgtm.github.io/dev-finance-tools/perp-funding-liquidation-calculator.html">
+  <meta property="og:title" content="Perpetual Futures Funding Rate & Liquidation Price Calculator">
+  <meta property="og:description" content="Free Binance USDT-M perpetual futures calculator for liquidation price, initial margin, 8-hour funding fees, and annualized funding rate APR.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://tlf2232003-lgtm.github.io/dev-finance-tools/perp-funding-liquidation-calculator.html">
+  <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Perpetual Futures Funding & Liquidation Calculator", "url": "https://tlf2232003-lgtm.github.io/dev-finance-tools/perp-funding-liquidation-calculator.html", "applicationCategory": "DeveloperApplication", "operatingSystem": "Any", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="index.html">DevFinanceTools</a>
+      <div class="nav-links">
+        <a href="llm-cost-calculator.html">LLM API Cost</a>
+        <a href="perp-funding-liquidation-calculator.html">Perp Margin &amp; Funding</a>
+        <a href="invoice-csv-cleaner.html">Invoice CSV Auditor</a>
+        <a href="solana-priority-fee-calculator.html">Solana Priority Fee</a>
+        <a href="https://soldevtools.sell.app" target="_blank" rel="noopener">Pro Toolkits</a>
+      </div>
+    </nav>
+    
+<h1>Perpetual Futures Funding Rate &amp; Liquidation Calculator</h1>
+<p class="sub">Compute annualized funding APR, 8-hour funding cashflow, initial margin, and estimated liquidation price for USDT-margined perpetuals.</p>
+<div class="panel">
+  <div class="form-grid">
+    <label>Side
+      <select id="side"><option value="long">Long</option><option value="short">Short</option></select>
+    </label>
+    <label>Entry Price (USDT) <input id="entry" type="number" value="90000" step="any"></label>
+    <label>Position Notional (USDT) <input id="notional" type="number" value="10000" step="any"></label>
+    <label>Leverage (x) <input id="lev" type="number" value="5" min="1" max="125" step="any"></label>
+    <label>Maintenance Margin Rate (%) <input id="mmr" type="number" value="0.5" min="0.1" max="20" step="0.1"></label>
+    <label>8h Funding Rate (%) <input id="fr" type="number" value="0.01" step="0.001"></label>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="k">Initial Margin</div><div class="v" id="im">-</div></div>
+    <div class="stat"><div class="k">Est. Liquidation Price</div><div class="v warn" id="liq">-</div></div>
+    <div class="stat"><div class="k">8h Funding Cashflow</div><div class="v" id="f8h">-</div></div>
+    <div class="stat"><div class="k">Annualized Funding APR</div><div class="v" id="fApr">-</div></div>
+  </div>
+</div>
+<div class="cta">
+  <div>
+    <strong>Need multi-position cross-margin stress tests &amp; causal backtesting?</strong><br>
+    <span style="color:var(--muted);font-size:0.92rem;">Binance Perp Cross-Margin &amp; Causal Backtest Pro Toolkit ($29, PayPal / Crypto).</span>
+  </div>
+  <a class="cta-btn" href="https://soldevtools.sell.app/product/binance-perp-cross-margin-causal-backtest-pro-toolkit-v10" target="_blank" rel="noopener">Get Pro Toolkit ($29)</a>
+</div>
+<script>
+function calc() {
+  const side = document.getElementById("side").value;
+  const entry = Math.max(0.000001, +document.getElementById("entry").value || 0);
+  const notional = Math.max(0, +document.getElementById("notional").value || 0);
+  const lev = Math.max(1, +document.getElementById("lev").value || 1);
+  const mmr = Math.max(0, +document.getElementById("mmr").value || 0) / 100;
+  const fr = (+document.getElementById("fr").value || 0) / 100;
+  const im = notional / lev;
+  const liq = side === "long" ? entry * (1 - 1/lev + mmr) : entry * (1 + 1/lev - mmr);
+  const sign = side === "long" ? -1 : 1;
+  const f8h = notional * fr * sign;
+  const apr = fr * 3 * 365 * 100 * sign;
+  document.getElementById("im").textContent = "$" + im.toLocaleString(undefined, {maximumFractionDigits:2});
+  document.getElementById("liq").textContent = "$" + Math.max(0, liq).toLocaleString(undefined, {maximumFractionDigits:2});
+  const fEl = document.getElementById("f8h");
+  fEl.textContent = (f8h >= 0 ? "+" : "") + "$" + f8h.toFixed(2);
+  fEl.className = "v " + (f8h >= 0 ? "ok" : "err");
+  const aEl = document.getElementById("fApr");
+  aEl.textContent = (apr >= 0 ? "+" : "") + apr.toFixed(2) + "%";
+  aEl.className = "v " + (apr >= 0 ? "ok" : "err");
+}
+["side","entry","notional","lev","mmr","fr"].forEach(id => document.getElementById(id).addEventListener("input", calc));
+calc();
+</script>
+
+    <footer>
+      100% browser-side calculators &mdash; no data leaves your device. Built by <a href="https://github.com/tlf2232003-lgtm" target="_blank" rel="noopener">tlf2232003-lgtm</a>. Need CLI automation, batch processing, and audit exports? Browse <a href="https://soldevtools.sell.app" target="_blank" rel="noopener">Pro Toolkits (PayPal &amp; Crypto)</a>.
+    </footer>
+  </div>
+</body>
+</html>

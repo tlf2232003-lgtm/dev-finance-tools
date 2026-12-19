@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM API Token & Monthly Cost Calculator (GPT-4o, Claude, DeepSeek, Gemini)</title>
+  <meta name="description" content="Free browser-side LLM API cost calculator. Compare monthly token pricing and prompt cache savings across GPT-4o, Claude, DeepSeek, and Gemini.">
+  <link rel="canonical" href="https://tlf2232003-lgtm.github.io/dev-finance-tools/llm-cost-calculator.html">
+  <meta property="og:title" content="LLM API Token & Monthly Cost Calculator (GPT-4o, Claude, DeepSeek, Gemini)">
+  <meta property="og:description" content="Free browser-side LLM API cost calculator. Compare monthly token pricing and prompt cache savings across GPT-4o, Claude, DeepSeek, and Gemini.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://tlf2232003-lgtm.github.io/dev-finance-tools/llm-cost-calculator.html">
+  <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "LLM API Cost Calculator", "url": "https://tlf2232003-lgtm.github.io/dev-finance-tools/llm-cost-calculator.html", "applicationCategory": "DeveloperApplication", "operatingSystem": "Any", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="index.html">DevFinanceTools</a>
+      <div class="nav-links">
+        <a href="llm-cost-calculator.html">LLM API Cost</a>
+        <a href="perp-funding-liquidation-calculator.html">Perp Margin &amp; Funding</a>
+        <a href="invoice-csv-cleaner.html">Invoice CSV Auditor</a>
+        <a href="solana-priority-fee-calculator.html">Solana Priority Fee</a>
+        <a href="https://soldevtools.sell.app" target="_blank" rel="noopener">Pro Toolkits</a>
+      </div>
+    </nav>
+    
+<h1>LLM API Token &amp; Monthly Cost Calculator</h1>
+<p class="sub">Estimate monthly API spend across major models and see how prompt caching or smart model routing reduces your bill.</p>
+<div class="panel">
+  <div class="form-grid">
+    <label>Requests per Day <input id="reqs" type="number" value="5000" min="1"></label>
+    <label>Avg Input Tokens / Req <input id="inTok" type="number" value="1800" min="1"></label>
+    <label>Avg Output Tokens / Req <input id="outTok" type="number" value="450" min="1"></label>
+    <label>Prompt Cache Hit Rate (%) <input id="cachePct" type="number" value="40" min="0" max="100"></label>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="k">Monthly Requests</div><div class="v" id="mReqs">-</div></div>
+    <div class="stat"><div class="k">Monthly Input Tokens</div><div class="v" id="mIn">-</div></div>
+    <div class="stat"><div class="k">Monthly Output Tokens</div><div class="v" id="mOut">-</div></div>
+    <div class="stat"><div class="k">Lowest Monthly Cost</div><div class="v ok" id="mMin">-</div></div>
+  </div>
+  <table>
+    <thead><tr><th>Model</th><th>Input / 1M</th><th>Output / 1M</th><th>No Cache / mo</th><th>With Cache / mo</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div>
+<div class="cta">
+  <div>
+    <strong>Audit real API logs &amp; cut LLM spend automatically</strong><br>
+    <span style="color:var(--muted);font-size:0.92rem;">Get the LLM API Cost, Latency &amp; Prompt-Routing Pro Toolkit ($19, PayPal / Crypto).</span>
+  </div>
+  <a class="cta-btn" href="https://soldevtools.sell.app/product/llm-api-cost-latency-prompt-routing-pro-toolkit-v10" target="_blank" rel="noopener">Get Pro Toolkit ($19)</a>
+</div>
+<script>
+const MODELS = [
+  { name: "GPT-4o", inP: 2.50, outP: 10.00, cacheMult: 0.5 },
+  { name: "GPT-4o mini", inP: 0.15, outP: 0.60, cacheMult: 0.5 },
+  { name: "o3-mini", inP: 1.10, outP: 4.40, cacheMult: 0.5 },
+  { name: "Claude 3.7 Sonnet", inP: 3.00, outP: 15.00, cacheMult: 0.1 },
+  { name: "Claude 3.5 Haiku", inP: 0.80, outP: 4.00, cacheMult: 0.1 },
+  { name: "DeepSeek V3", inP: 0.27, outP: 1.10, cacheMult: 0.25 },
+  { name: "DeepSeek R1", inP: 0.55, outP: 2.19, cacheMult: 0.25 },
+  { name: "Gemini 2.5 Flash", inP: 0.15, outP: 0.60, cacheMult: 0.25 },
+];
+function fmt(n) { return "$" + n.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function calc() {
+  const reqs = Math.max(0, +document.getElementById("reqs").value || 0);
+  const inTok = Math.max(0, +document.getElementById("inTok").value || 0);
+  const outTok = Math.max(0, +document.getElementById("outTok").value || 0);
+  const cache = Math.min(100, Math.max(0, +document.getElementById("cachePct").value || 0)) / 100;
+  const mReqs = reqs * 30;
+  const mInM = (mReqs * inTok) / 1e6;
+  const mOutM = (mReqs * outTok) / 1e6;
+  document.getElementById("mReqs").textContent = mReqs.toLocaleString();
+  document.getElementById("mIn").textContent = mInM.toFixed(1) + "M";
+  document.getElementById("mOut").textContent = mOutM.toFixed(1) + "M";
+  let minCost = Infinity, html = "";
+  for (const m of MODELS) {
+    const noCache = mInM * m.inP + mOutM * m.outP;
+    const withCache = mInM * m.inP * ((1 - cache) + cache * m.cacheMult) + mOutM * m.outP;
+    if (withCache < minCost) minCost = withCache;
+    html += `<tr><td>${m.name}</td><td>$${m.inP.toFixed(2)}</td><td>$${m.outP.toFixed(2)}</td><td>${fmt(noCache)}</td><td class="ok">${fmt(withCache)}</td></tr>`;
+  }
+  document.getElementById("rows").innerHTML = html;
+  document.getElementById("mMin").textContent = isFinite(minCost) ? fmt(minCost) : "-";
+}
+["reqs","inTok","outTok","cachePct"].forEach(id => document.getElementById(id).addEventListener("input", calc));
+calc();
+</script>
+
+    <footer>
+      100% browser-side calculators &mdash; no data leaves your device. Built by <a href="https://github.com/tlf2232003-lgtm" target="_blank" rel="noopener">tlf2232003-lgtm</a>. Need CLI automation, batch processing, and audit exports? Browse <a href="https://soldevtools.sell.app" target="_blank" rel="noopener">Pro Toolkits (PayPal &amp; Crypto)</a>.
+    </footer>
+  </div>
+</body>
+</html>

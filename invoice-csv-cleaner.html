@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Free Invoice CSV Deduplicator & Tax Math Auditor (Offline Browser Tool)</title>
+  <meta name="description" content="Detect duplicate invoice IDs and subtotal + tax mismatches in your browser, then export clean Excel-ready UTF-8-BOM CSV. 100% private and offline.">
+  <link rel="canonical" href="https://tlf2232003-lgtm.github.io/dev-finance-tools/invoice-csv-cleaner.html">
+  <meta property="og:title" content="Free Invoice CSV Deduplicator & Tax Math Auditor (Offline Browser Tool)">
+  <meta property="og:description" content="Detect duplicate invoice IDs and subtotal + tax mismatches in your browser, then export clean Excel-ready UTF-8-BOM CSV. 100% private and offline.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://tlf2232003-lgtm.github.io/dev-finance-tools/invoice-csv-cleaner.html">
+  <link rel="stylesheet" href="style.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "Invoice CSV Deduplicator & Tax Auditor", "url": "https://tlf2232003-lgtm.github.io/dev-finance-tools/invoice-csv-cleaner.html", "applicationCategory": "DeveloperApplication", "operatingSystem": "Any", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="index.html">DevFinanceTools</a>
+      <div class="nav-links">
+        <a href="llm-cost-calculator.html">LLM API Cost</a>
+        <a href="perp-funding-liquidation-calculator.html">Perp Margin &amp; Funding</a>
+        <a href="invoice-csv-cleaner.html">Invoice CSV Auditor</a>
+        <a href="solana-priority-fee-calculator.html">Solana Priority Fee</a>
+        <a href="https://soldevtools.sell.app" target="_blank" rel="noopener">Pro Toolkits</a>
+      </div>
+    </nav>
+    
+<h1>Invoice CSV Deduplicator &amp; Tax Math Auditor</h1>
+<p class="sub">Paste raw invoice CSV rows to detect duplicate invoice numbers, flag subtotal + tax != total mismatches, and download a clean Excel-ready UTF-8-BOM CSV. Runs 100% locally in your browser.</p>
+<div class="panel">
+  <label>Paste CSV (columns: <code>invoice_id,vendor,date,subtotal,tax,total</code>)
+    <textarea id="csvIn">invoice_id,vendor,date,subtotal,tax,total
+INV-1001,Vercel,2026-11-01,120.00,9.60,129.60
+INV-1002,Stripe Atlas,2026-11-03,500.00,0.00,500.00
+INV-1001,Vercel,2026-11-01,120.00,9.60,129.60
+INV-1003,Slack,2026-11-10,85.00,8.50,95.00</textarea>
+  </label>
+  <div style="display:flex;gap:10px;margin-top:12px;">
+    <button id="runBtn">Audit &amp; Clean</button>
+    <button id="dlBtn" class="secondary">Download Clean Excel CSV</button>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="k">Unique Invoices</div><div class="v ok" id="uCnt">-</div></div>
+    <div class="stat"><div class="k">Duplicates Caught</div><div class="v warn" id="dCnt">-</div></div>
+    <div class="stat"><div class="k">Tax Mismatches</div><div class="v err" id="mCnt">-</div></div>
+    <div class="stat"><div class="k">Clean Total</div><div class="v" id="cTot">-</div></div>
+  </div>
+  <table>
+    <thead><tr><th>Invoice ID</th><th>Vendor</th><th>Date</th><th>Subtotal</th><th>Tax</th><th>Total</th><th>Status</th></tr></thead>
+    <tbody id="outRows"></tbody>
+  </table>
+</div>
+<div class="cta">
+  <div>
+    <strong>Have folders of PDF invoices &amp; receipts?</strong><br>
+    <span style="color:var(--muted);font-size:0.92rem;">Try our free offline <a href="https://github.com/tlf2232003-lgtm/pdf-invoice-csv-lite" target="_blank" rel="noopener">pdf-invoice-csv-lite</a> CLI or explore Pro automation toolkits.</span>
+  </div>
+  <a class="cta-btn" href="https://soldevtools.sell.app" target="_blank" rel="noopener">Explore Pro Toolkits</a>
+</div>
+<script>
+let lastCleanCsv = "";
+function audit() {
+  const lines = document.getElementById("csvIn").value.trim().split(/\r?\n/).filter(Boolean);
+  if (lines.length < 2) return;
+  const seen = new Set();
+  let uniq = 0, dups = 0, mis = 0, sum = 0;
+  let html = "";
+  const clean = ["invoice_id,vendor,date,subtotal,tax,total,audit_note"];
+  for (let i = 1; i < lines.length; i++) {
+    const p = lines[i].split(",").map(s => s.trim());
+    if (p.length < 6) continue;
+    const [id, vendor, date] = p;
+    const sub = +p[3] || 0, tax = +p[4] || 0, tot = +p[5] || 0;
+    const isDup = seen.has(id);
+    const isMis = Math.abs((sub + tax) - tot) > 0.02;
+    let status = '<span class="ok">OK</span>', note = "OK";
+    if (isDup) { dups++; status = '<span class="warn">DUPLICATE</span>'; note = "DUPLICATE"; }
+    else {
+      seen.add(id); uniq++; sum += tot;
+      if (isMis) { mis++; status = '<span class="err">TAX MISMATCH</span>'; note = "TAX_MISMATCH"; }
+      clean.push([id, vendor, date, sub.toFixed(2), tax.toFixed(2), tot.toFixed(2), note].join(","));
+    }
+    html += `<tr><td>${id}</td><td>${vendor}</td><td>${date}</td><td>${sub.toFixed(2)}</td><td>${tax.toFixed(2)}</td><td>${tot.toFixed(2)}</td><td>${status}</td></tr>`;
+  }
+  lastCleanCsv = "\uFEFF" + clean.join("\n");
+  document.getElementById("uCnt").textContent = uniq;
+  document.getElementById("dCnt").textContent = dups;
+  document.getElementById("mCnt").textContent = mis;
+  document.getElementById("cTot").textContent = "$" + sum.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+  document.getElementById("outRows").innerHTML = html;
+}
+document.getElementById("runBtn").addEventListener("click", audit);
+document.getElementById("dlBtn").addEventListener("click", () => {
+  if (!lastCleanCsv) audit();
+  const blob = new Blob([lastCleanCsv], {type: "text/csv;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "clean_invoices.csv";
+  a.click();
+});
+audit();
+</script>
+
+    <footer>
+      100% browser-side calculators &mdash; no data leaves your device. Built by <a href="https://github.com/tlf2232003-lgtm" target="_blank" rel="noopener">tlf2232003-lgtm</a>. Need CLI automation, batch processing, and audit exports? Browse <a href="https://soldevtools.sell.app" target="_blank" rel="noopener">Pro Toolkits (PayPal &amp; Crypto)</a>.
+    </footer>
+  </div>
+</body>
+</html>
