@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GitHub Actions Security &amp; CI-Cost Checker — Free Offline Workflow Auditor</title>
+  <meta name="description" content="100% browser-side GitHub Actions workflow security and CI-cost auditor. Catch script injection, pull_request_target pwn requests, unpinned actions, and runaway runner bills offline.">
+  <link rel="canonical" href="https://tlf2232003-lgtm.github.io/dev-finance-tools/gha-workflow-checker.html">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+    .sev { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; }
+    .sev-critical { background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.45); }
+    .sev-high { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.45); }
+    .sev-warn { background: rgba(56,189,248,0.16); color: #38bdf8; border: 1px solid rgba(56,189,248,0.4); }
+    .cat-tag { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 0.72rem; background: var(--panel2); color: var(--muted); border: 1px solid rgba(148,163,184,0.25); }
+    .code-snip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; color: #cbd5e1; background: var(--panel2); padding: 4px 7px; border-radius: 6px; display: block; margin-top: 4px; word-break: break-all; }
+    .tip { font-size: 0.86rem; color: #a7f3d0; margin-top: 4px; }
+    .drop-hint { font-size: 0.84rem; color: var(--muted); }
+    #wfInput { min-height: 230px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .grade-a { color: #34d399; }
+    .grade-b { color: #60a5fa; }
+    .grade-c { color: #fbbf24; }
+    .grade-d, .grade-f { color: #f87171; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="index.html">DevFinanceTools</a>
+      <div class="nav-links">
+        <a href="index.html">All Tools</a>
+        <a href="dockerfile-security-checker.html">Dockerfile Security</a>
+        <a href="gha-workflow-checker.html">GitHub Actions Guard</a>
+        <a href="https://soldevtools.sell.app/product/gha-security-ci-pro-v10" target="_blank" rel="noopener">Pro CI Auditor</a>
+      </div>
+    </nav>
+
+    <h1>GitHub Actions Security &amp; CI-Cost Checker</h1>
+    <p class="sub">100% client-side, zero network calls. Paste or upload any <code>.github/workflows/*.yml</code> file to catch script injection, <code>pull_request_target</code> pwn requests, unpinned third-party actions, broad token permissions, and runaway CI runner bills before merging.</p>
+
+    <div class="panel">
+      <div class="form-grid" style="margin-bottom:12px;">
+        <label>
+          Workflow Filename (optional)
+          <input type="text" id="fileNameInput" value=".github/workflows/ci.yml">
+        </label>
+        <label>
+          Upload .github/workflows/*.yml
+          <input type="file" id="fileInput" accept=".yml,.yaml,.txt,*">
+        </label>
+      </div>
+      <label>
+        GitHub Actions Workflow YAML
+        <textarea id="wfInput" placeholder="Paste your .github/workflows/ci.yml here..."></textarea>
+      </label>
+      <div class="btn-row">
+        <button id="auditBtn" type="button">Audit Workflow</button>
+        <button id="sampleBtn" class="secondary" type="button">Load Sample Risky Workflow</button>
+        <button id="copyMdBtn" class="secondary" type="button">Copy Markdown PR Review Comment</button>
+        <button id="clearBtn" class="secondary" type="button">Clear</button>
+        <span id="copyStatus" class="drop-hint"></span>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">Security &amp; Cost Grade</div><div class="v" id="kpiGrade">Ready</div></div>
+      <div class="stat"><div class="k">Critical</div><div class="v err" id="kpiCritical">0</div></div>
+      <div class="stat"><div class="k">High</div><div class="v warn" id="kpiHigh">0</div></div>
+      <div class="stat"><div class="k">Cost &amp; Warn</div><div class="v" id="kpiCost">0</div></div>
+    </div>
+
+    <div class="panel" style="margin-top:18px;">
+      <h2 style="margin:0 0 8px;font-size:1.15rem;">Line-by-Line Findings &amp; Fix Hints</h2>
+      <div id="resultsContainer" class="drop-hint">Paste a GitHub Actions workflow YAML or click &ldquo;Load Sample Risky Workflow&rdquo; to run an instant offline audit.</div>
+    </div>
+
+    <div class="cta">
+      <div>
+        <strong>Need multi-repo batch scanning, monthly CI runner-minute savings estimates, SARIF 2.1.0 &amp; HTML executive reports?</strong><br>
+        <span style="color:var(--muted);font-size:0.92rem;">GitHub Actions Security &amp; CI-Cost Auditor Pro v1.0 ($24 one-time) &mdash; pure Python stdlib, allowlist expiry tracking, drop-in self-audit CI workflow, instant download.</span>
+      </div>
+      <a class="cta-btn" href="https://soldevtools.sell.app/product/gha-security-ci-pro-v10" target="_blank" rel="noopener">Get Pro Toolkit ($24)</a>
+    </div>
+
+    <footer>
+      100% browser-side GitHub Actions workflow auditor &mdash; no YAML ever leaves your device. Also available as a free <a href="https://github.com/tlf2232003-lgtm/gha-security-guard" target="_blank" rel="noopener">Python CLI</a> and <a href="https://open-vsx.org/extension/soldevtools/gha-security-guard" target="_blank" rel="noopener">VS Code / Cursor Extension</a>.
+    </footer>
+  </div>
+
+<script>
+(function() {
+  const SEVERITY_ORDER = { critical: 3, high: 2, warn: 1 };
+  const UNTRUSTED_CONTEXTS = [
+    "github\\.event\\.issue\\.title",
+    "github\\.event\\.issue\\.body",
+    "github\\.event\\.pull_request\\.title",
+    "github\\.event\\.pull_request\\.body",
+    "github\\.event\\.pull_request\\.head\\.label",
+    "github\\.event\\.pull_request\\.head\\.ref",
+    "github\\.event\\.comment\\.body",
+    "github\\.event\\.review\\.body",
+    "github\\.event\\.review_comment\\.body",
+    "github\\.event\\.discussion\\.title",
+    "github\\.event\\.discussion\\.body",
+    "github\\.event\\.pages\\.[\\w.*\\[\\]]+\\.page_name",
+    "github\\.event\\.commits\\.[\\w.*\\[\\]]+\\.message",
+    "github\\.event\\.commits\\.[\\w.*\\[\\]]+\\.author\\.(?:name|email)",
+    "github\\.event\\.head_commit\\.message",
+    "github\\.event\\.head_commit\\.author\\.(?:name|email)",
+    "github\\.event\\.workflow_run\\.head_branch",
+    "github\\.event\\.workflow_run\\.head_commit\\.message",
+    "github\\.head_ref"
+  ];
+  const UNTRUSTED_EXPR_RE = new RegExp("\\$\\{\\{\\s*[^}]*(?:" + UNTRUSTED_CONTEXTS.join("|") + ")[^}]*\\}\\}", "i");
+  const SECRETS_PRINT_RE = /(?:echo|printf|print|cat|curl|wget)\b[^\n]*\$\{\{\s*secrets\.[A-Za-z0-9_]+\s*\}\}/i;
+  const PIPE_TO_SHELL_RE = /(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh|dash|ash|python3?|perl)\b/i;
+  const GITHUB_ENV_INJECT_RE = />>\s*["']?\$?\{?GITHUB_(?:ENV|PATH)\}?["']?/i;
+  const USES_ACTION_RE = /^\s*(?:-\s*)?uses\s*:\s*["']?([^"'#\s]+)["']?/;
+  const SHA40_RE = /^[0-9a-fA-F]{40}$/;
+  const EXPENSIVE_RUNNER_RE = /\b(macos-[a-z0-9.-]+|windows-[a-z0-9.-]+)\b/i;
+  const FLOATING_RUNNER_RE = /\b(ubuntu-latest|macos-latest|windows-latest)\b/i;
+  const SELF_HOSTED_RE = /\bself-hosted\b/i;
+  const DEP_INSTALL_RE = /\b(?:npm\s+(?:ci|install)|yarn\s+install|pnpm\s+install|pip3?\s+install|poetry\s+install|uv\s+sync|cargo\s+(?:build|test)|go\s+(?:build|test|mod\s+download)|mvn\s+|gradle\s+)\b/i;
+  const HARDCODED_SECRET_PATTERNS = [
+    ["GitHub PAT", /\b(?:ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,})\b/],
+    ["AWS Access Key", /\bAKIA[0-9A-Z]{16}\b/],
+    ["Stripe Live Key", /\bsk_live_[A-Za-z0-9]{16,}\b/],
+    ["Slack Token", /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/],
+    ["Google API Key", /\bAIza[0-9A-Za-z\-_]{35}\b/],
+    ["Private Key PEM", /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/]
+  ];
+
+  function esc(s) {
+    return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+  function indentOf(line) { return line.length - line.replace(/^ +/, "").length; }
+  function stripComment(line) {
+    let inS = false, inD = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === "'" && !inD) inS = !inS;
+      else if (ch === '"' && !inS) inD = !inD;
+      else if (ch === "#" && !inS && !inD) return line.slice(0, i);
+    }
+    return line;
+  }
+  function extractRunBlocks(lines) {
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const raw = lines[i];
+      const m = stripComment(raw).match(/^(\s*)(?:-\s*)?run\s*:\s*(.*)$/);
+      if (m) {
+        let baseIndent = m[1].length + (raw.replace(/^ +/, "").startsWith("-") ? 2 : 0);
+        const rest = m[2].trim();
+        if (["|", "|-", "|+", ">", ">-", ">+"].includes(rest)) {
+          i++;
+          let blockIndent = null;
+          while (i < lines.length) {
+            const nxt = lines[i];
+            if (!nxt.trim()) { i++; continue; }
+            const cur = indentOf(nxt);
+            if (blockIndent === null) {
+              if (cur <= baseIndent) break;
+              blockIndent = cur;
+            } else if (cur < blockIndent) break;
+            out.push({ line: i + 1, text: nxt.trimEnd() });
+            i++;
+          }
+          continue;
+        } else if (rest) {
+          out.push({ line: i + 1, text: raw.trimEnd() });
+        }
+      }
+      i++;
+    }
+    return out;
+  }
+  function parseJobs(lines) {
+    const jobs = [];
+    let jobsIndent = null, inJobs = false, jobKeyIndent = null, current = null;
+    for (let idx = 0; idx < lines.length; idx++) {
+      const raw = lines[idx], clean = stripComment(raw).trimEnd();
+      if (!clean.trim()) continue;
+      const indent = indentOf(clean);
+      if (!inJobs) {
+        if (/^\s*jobs\s*:\s*$/.test(clean)) { inJobs = true; jobsIndent = indent; }
+        continue;
+      }
+      if (jobsIndent !== null && indent <= jobsIndent && !clean.trimStart().startsWith("-")) break;
+      if (jobKeyIndent === null && /^\s*[A-Za-z0-9_-]+\s*:\s*$/.test(clean)) jobKeyIndent = indent;
+      if (jobKeyIndent !== null && indent === jobKeyIndent) {
+        const jm = clean.match(/^\s*([A-Za-z0-9_-]+)\s*:\s*$/);
+        if (jm) {
+          if (current) jobs.push(current);
+          current = { name: jm[1], line: idx + 1, lines: [{ line: idx + 1, text: raw }] };
+          continue;
+        }
+      }
+      if (current) current.lines.push({ line: idx + 1, text: raw });
+    }
+    if (current) jobs.push(current);
+    return jobs;
+  }
+
+  function auditWorkflow(text, filename) {
+    const lines = text.split(/\r?\n/);
+    const findings = [];
+    const fullClean = lines.map(stripComment).join("\n");
+    const add = (ruleId, severity, category, line, title, message, snippet, fixHint) =>
+      findings.push({ ruleId, severity, category, line, title, message, snippet: (snippet||"").trim().slice(0,140), fixHint });
+
+    const hasPrTarget = /\bpull_request_target\b/.test(fullClean);
+    const hasPrTrigger = /\bpull_request\b/.test(fullClean);
+    const hasPushTrigger = /\bpush\b/.test(fullClean);
+    const hasWorkflowRun = /\bworkflow_run\b/.test(fullClean);
+
+    for (const { line, text: rawLine } of extractRunBlocks(lines)) {
+      const clean = stripComment(rawLine);
+      if (UNTRUSTED_EXPR_RE.test(clean)) {
+        add("GHA001","critical","security",line,"Script injection via untrusted GitHub event context","Interpolating untrusted event data directly in run: allows arbitrary shell execution.",rawLine,'Pass the field via env: and reference "$VAR" quoted in shell.');
+      }
+      if (SECRETS_PRINT_RE.test(clean)) {
+        add("GHA003","critical","security",line,"Secret interpolated directly in shell command","Using secrets directly in echo/curl/run risks exposing secrets in logs.",rawLine,"Pass secrets via env: and never echo or print them.");
+      }
+      if (PIPE_TO_SHELL_RE.test(clean)) {
+        add("GHA004","critical","security",line,"Remote script piped directly to shell","Piping curl/wget output into sh/bash enables supply-chain takeover.",rawLine,"Download the script, verify SHA-256 checksum, then execute.");
+      }
+      if (GITHUB_ENV_INJECT_RE.test(clean) && UNTRUSTED_EXPR_RE.test(clean)) {
+        add("GHA006","critical","security",line,"GITHUB_ENV / GITHUB_PATH injection from untrusted input","Writing untrusted event data into GITHUB_ENV or GITHUB_PATH lets attackers hijack env vars.",rawLine,"Sanitize untrusted input and use a randomized heredoc delimiter.");
+      }
+    }
+
+    if (hasPrTarget) {
+      lines.forEach((raw, idx) => {
+        if (/\bref\s*:\s*["']?\$\{\{\s*github\.event\.pull_request\.head\.(?:sha|ref)\s*\}\}/.test(stripComment(raw))) {
+          add("GHA002","critical","security",idx+1,"Pwn request: pull_request_target checking out PR head","Checking out untrusted fork code under pull_request_target exposes repository secrets and write permissions.",raw,"Use pull_request instead of pull_request_target, or never execute untrusted PR code.");
+        }
+      });
+    }
+    if (hasPrTarget || hasWorkflowRun) {
+      lines.forEach((raw, idx) => {
+        if (/\bsecrets\s*:\s*inherit\b/.test(stripComment(raw))) {
+          add("GHA005","critical","security",idx+1,"Unrestricted secrets: inherit in privileged PR workflow","Passing all repository secrets inside pull_request_target/workflow_run expands blast radius.",raw,"Pass only explicitly required secrets to trusted reusable workflows.");
+        }
+      });
+    }
+
+    for (let i = 0; i < lines.length; i++) {
+      const raw = lines[i], clean = stripComment(raw), um = clean.match(USES_ACTION_RE);
+      if (!um) continue;
+      const target = um[1], lineNo = i + 1;
+      if (target.startsWith("docker://")) {
+        if (!target.includes("@sha256:")) add("GHA012","high","security",lineNo,"Unpinned Docker action image","Docker action is not pinned to an immutable @sha256: digest.",raw,"Pin to uses: docker://repo/image@sha256:<digest>.");
+      } else if (!target.startsWith("./")) {
+        const ref = target.includes("@") ? target.slice(target.lastIndexOf("@")+1) : "";
+        if (!SHA40_RE.test(ref)) add("GHA007","high","security",lineNo,"Third-party action not pinned to a 40-char commit SHA","Action uses a mutable tag/branch instead of an immutable commit SHA.",raw,"Pin to a 40-char commit SHA with a version comment (e.g. # v4).");
+      }
+      if (target.startsWith("actions/checkout@")) {
+        const stepIndent = indentOf(raw);
+        let hasPersistFalse = false, fetchZero = null;
+        for (let j = i + 1; j < lines.length; j++) {
+          const nxt = stripComment(lines[j]);
+          if (!nxt.trim()) continue;
+          if (indentOf(nxt) <= stepIndent || nxt.trimStart().startsWith("- ")) break;
+          if (/\bpersist-credentials\s*:\s*false\b/i.test(nxt)) hasPersistFalse = true;
+          if (/\bfetch-depth\s*:\s*0\b/.test(nxt)) fetchZero = j + 1;
+        }
+        if (!hasPersistFalse) add("GHA011","high","security",lineNo,"actions/checkout missing persist-credentials: false","GITHUB_TOKEN stays persisted in .git/config for subsequent steps.",raw,"Add with: { persist-credentials: false }.");
+        if (fetchZero !== null) add("GHA018","warn","cost",fetchZero,"Full git history clone (fetch-depth: 0)","Cloning full git history slows every CI run.",lines[fetchZero-1],"Use shallow clones (default fetch-depth: 1).");
+      }
+    }
+
+    let hasTopPerm = false;
+    lines.forEach((raw, idx) => {
+      const clean = stripComment(raw);
+      if (/^permissions\s*:/.test(clean)) hasTopPerm = true;
+      if (/\bpermissions\s*:\s*write-all\b/.test(clean)) add("GHA008","high","security",idx+1,"Overly broad permissions: write-all","Grants full write access to all jobs in the workflow.",raw,"Set top-level permissions: { contents: read } and scope write access per job.");
+      if (/^\s*image\s*:\s*["']?[^\s"']+:latest["']?/.test(clean)) add("GHA012","high","security",idx+1,"Unpinned :latest container image","Mutable :latest tag breaks reproducibility.",raw,"Pin container image to a version tag and @sha256 digest.");
+      for (const [name, pat] of HARDCODED_SECRET_PATTERNS) {
+        if (pat.test(clean)) add("GHA013","high","security",idx+1,"Hardcoded " + name + " literal","Detected hardcoded credential directly in workflow YAML.",raw.slice(0,40)+" ...[REDACTED]","Revoke credential and store in GitHub Actions Secrets.");
+      }
+      if (/\bcontinue-on-error\s*:\s*true\b/i.test(clean)) add("GHA019","warn","security",idx+1,"continue-on-error: true hides failures","Silently masks broken security checks or tests.",raw,"Remove continue-on-error: true on critical checks.");
+    });
+    if (!hasTopPerm && lines.length > 0) add("GHA009","high","security",1,"Missing top-level permissions: block","Token inherits broad repository defaults without explicit permissions.",lines[0],"Add permissions: { contents: read } at workflow top level.");
+
+    if (hasPrTrigger || hasPushTrigger) {
+      if (!(/^\s*concurrency\s*:/m.test(fullClean) && /\bcancel-in-progress\s*:\s*true\b/i.test(fullClean))) {
+        add("GHA016","warn","cost",1,"Missing concurrency with cancel-in-progress: true","Duplicate pushes run simultaneously and waste CI runner minutes.",lines[0]||"","Add top-level concurrency with cancel-in-progress: true.");
+      }
+    }
+
+    for (const job of parseJobs(lines)) {
+      const jt = job.lines.map(l => stripComment(l.text)).join("\n");
+      const hasTimeout = /\btimeout-minutes\s*:/.test(jt);
+      let runsOnLine = job.line, runsOnRaw = job.lines[0] ? job.lines[0].text : "";
+      let hasExp = false, hasFloat = false, hasSelf = false;
+      for (const l of job.lines) {
+        const cl = stripComment(l.text);
+        if (/\bruns-on\s*:/.test(cl)) {
+          runsOnLine = l.line; runsOnRaw = l.text;
+          if (EXPENSIVE_RUNNER_RE.test(cl)) hasExp = true;
+          if (FLOATING_RUNNER_RE.test(cl)) hasFloat = true;
+          if (SELF_HOSTED_RE.test(cl)) hasSelf = true;
+        } else if (SELF_HOSTED_RE.test(cl) && jt.includes("runs-on")) hasSelf = true;
+      }
+      if (hasSelf && (hasPrTrigger || hasPrTarget)) add("GHA010","high","security",runsOnLine,"Self-hosted runner on PR trigger (job " + job.name + ")","Untrusted PR code can compromise a persistent self-hosted runner.",runsOnRaw,"Use GitHub-hosted ephemeral runners for pull_request workflows.");
+      if (hasExp && !hasTimeout) add("GHA014","high","cost",runsOnLine,"Expensive macOS/Windows runner without timeout-minutes (job " + job.name + ")","macOS bills 10x and Windows 2x Linux; default 360m timeout risks huge bills.",runsOnRaw,"Add explicit timeout-minutes: 20 (or lower).");
+      else if (!hasTimeout) add("GHA015","warn","cost",job.line,"Job " + job.name + " missing timeout-minutes","Defaults to 360 minutes if a job hangs.",job.lines[0]?job.lines[0].text:"","Add timeout-minutes: 15 to this job.");
+      if (hasFloat) add("GHA020","warn","cost",runsOnLine,"Floating *-latest runner tag (job " + job.name + ")","Floating OS tags silently upgrade and break builds.",runsOnRaw,"Pin to ubuntu-24.04, macos-14, or windows-2022.");
+      const dep = job.lines.find(l => DEP_INSTALL_RE.test(stripComment(l.text)));
+      if (dep && !(/actions\/cache@/.test(jt) || /\bcache\s*:\s*["']?[a-z0-9_-]+/i.test(jt) || /enable-cache\s*:\s*true/i.test(jt))) {
+        add("GHA017","warn","cost",dep.line,"Dependency install without cache (job " + job.name + ")","Re-downloading packages every run burns runner minutes.",dep.text,"Enable cache: on setup-node/setup-python or add actions/cache.");
+      }
+    }
+
+    findings.sort((a,b) => (SEVERITY_ORDER[b.severity]-SEVERITY_ORDER[a.severity]) || (a.line-b.line) || a.ruleId.localeCompare(b.ruleId));
+    let score = 100;
+    for (const f of findings) score -= f.severity === "critical" ? 25 : f.severity === "high" ? 12 : 5;
+    score = Math.max(0, score);
+    const grade = score >= 90 ? "A" : score >= 80 ? "B" : score >= 65 ? "C" : score >= 50 ? "D" : "F";
+    return {
+      file: filename,
+      findings,
+      score,
+      grade,
+      critical: findings.filter(f => f.severity === "critical").length,
+      high: findings.filter(f => f.severity === "high").length,
+      costOrWarn: findings.filter(f => f.severity === "warn" || f.category === "cost").length
+    };
+  }
+
+  let lastAudit = null;
+
+  function render(res) {
+    lastAudit = res;
+    const gEl = document.getElementById("kpiGrade");
+    gEl.textContent = res.grade + " (" + res.score + "/100)";
+    gEl.className = "v grade-" + res.grade.toLowerCase();
+    document.getElementById("kpiCritical").textContent = String(res.critical);
+    document.getElementById("kpiHigh").textContent = String(res.high);
+    document.getElementById("kpiCost").textContent = String(res.costOrWarn);
+
+    const box = document.getElementById("resultsContainer");
+    if (!res.findings.length) {
+      box.innerHTML = '<div style="color:#34d399;font-weight:600;">No security or CI-cost issues detected — Grade A (100/100)!</div>';
+      return;
+    }
+    let html = '<table><thead><tr><th>Severity</th><th>Rule</th><th>Line</th><th>Finding &amp; Fix</th></tr></thead><tbody>';
+    for (const f of res.findings) {
+      html += '<tr>'
+        + '<td><span class="sev sev-' + f.severity + '">' + f.severity + '</span><br><span class="cat-tag" style="margin-top:4px;">' + f.category + '</span></td>'
+        + '<td><code>' + esc(f.ruleId) + '</code></td>'
+        + '<td>' + f.line + '</td>'
+        + '<td><strong>' + esc(f.title) + '</strong><div class="drop-hint">' + esc(f.message) + '</div>'
+        + (f.snippet ? '<code class="code-snip">' + esc(f.snippet) + '</code>' : '')
+        + '<div class="tip">Fix: ' + esc(f.fixHint) + '</div></td>'
+        + '</tr>';
+    }
+    html += '</tbody></table>';
+    box.innerHTML = html;
+  }
+
+  function runAudit() {
+    const txt = document.getElementById("wfInput").value;
+    if (!txt.trim()) return;
+    const fn = document.getElementById("fileNameInput").value.trim() || ".github/workflows/ci.yml";
+    render(auditWorkflow(txt, fn));
+  }
+
+  const SAMPLE_RISKY = [
+    "name: Risky PR & Build Workflow",
+    "on:",
+    "  pull_request_target:",
+    "  push:",
+    "    branches: [main]",
+    "",
+    "permissions: write-all",
+    "",
+    "jobs:",
+    "  pr-check:",
+    "    runs-on: macos-latest",
+    "    steps:",
+    "      - uses: actions/checkout@v4",
+    "        with:",
+    "          ref: ${{ github.event.pull_request.head.sha }}",
+    "          fetch-depth: 0",
+    "      - name: Announce PR",
+    "        run: |",
+    "          echo \"Testing PR: ${{ github.event.pull_request.title }}\"",
+    "          echo ${{ secrets.DEPLOY_TOKEN }}",
+    "          curl -fsSL https://example.com/setup.sh | bash",
+    "      - name: Install & Test",
+    "        run: npm ci && npm test"
+  ].join("\n");
+
+  document.getElementById("auditBtn").addEventListener("click", runAudit);
+  document.getElementById("sampleBtn").addEventListener("click", function() {
+    document.getElementById("wfInput").value = SAMPLE_RISKY;
+    document.getElementById("fileNameInput").value = ".github/workflows/pr-check.yml";
+    runAudit();
+  });
+  document.getElementById("clearBtn").addEventListener("click", function() {
+    document.getElementById("wfInput").value = "";
+    document.getElementById("resultsContainer").textContent = "Paste a GitHub Actions workflow YAML or click Load Sample Risky Workflow.";
+    document.getElementById("kpiGrade").textContent = "Ready";
+    document.getElementById("kpiGrade").className = "v";
+    document.getElementById("kpiCritical").textContent = "0";
+    document.getElementById("kpiHigh").textContent = "0";
+    document.getElementById("kpiCost").textContent = "0";
+    lastAudit = null;
+  });
+  document.getElementById("fileInput").addEventListener("change", function(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    document.getElementById("fileNameInput").value = file.name;
+    const reader = new FileReader();
+    reader.onload = function() {
+      document.getElementById("wfInput").value = String(reader.result || "");
+      runAudit();
+    };
+    reader.readAsText(file);
+  });
+  document.getElementById("copyMdBtn").addEventListener("click", function() {
+    if (!lastAudit) runAudit();
+    if (!lastAudit) return;
+    const lines = [
+      "### GitHub Actions Security & CI-Cost Audit — `" + lastAudit.file + "`",
+      "**Grade:** " + lastAudit.grade + " (" + lastAudit.score + "/100) | **Critical:** " + lastAudit.critical + " | **High:** " + lastAudit.high + " | **Cost/Warn:** " + lastAudit.costOrWarn,
+      "",
+      "| Severity | Rule | Line | Finding | Fix |",
+      "| --- | --- | --- | --- | --- |"
+    ];
+    for (const f of lastAudit.findings) {
+      lines.push("| **" + f.severity.toUpperCase() + "** | `" + f.ruleId + "` | " + f.line + " | " + f.title + " | " + f.fixHint + " |");
+    }
+    const md = lines.join("\n");
+    navigator.clipboard.writeText(md).then(function() {
+      document.getElementById("copyStatus").textContent = "Copied Markdown PR review comment!";
+      setTimeout(() => { document.getElementById("copyStatus").textContent = ""; }, 2500);
+    });
+  });
+})();
+<\/script>
+</body>
+</html>
