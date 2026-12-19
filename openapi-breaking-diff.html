@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenAPI Breaking-Change Diff — Free 100% Offline Swagger &amp; OpenAPI Comparator</title>
+  <meta name="description" content="Free 100% browser-side OpenAPI 3.x and Swagger 2.0 breaking-change diff tool. Paste or upload JSON/YAML specs, filter breaking/warning/safe changes, and copy Markdown PR comments offline.">
+  <link rel="canonical" href="https://tlf2232003-lgtm.github.io/dev-finance-tools/openapi-breaking-diff.html">
+  <meta property="og:title" content="OpenAPI Breaking-Change Diff — Free 100% Offline Comparator">
+  <meta property="og:description" content="Compare OpenAPI 3.x and Swagger 2.0 JSON/YAML specs in your browser. Zero uploads, zero servers, instant Markdown PR comment export.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://tlf2232003-lgtm.github.io/dev-finance-tools/openapi-breaking-diff.html">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .dual-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 8px; }
+    .pill { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+    .pill.active { background: var(--accent); color: #06101c; border-color: var(--accent); }
+    .sev { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 700; }
+    .sev-BREAKING { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .sev-WARNING { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .sev-SAFE { background: rgba(34, 197, 94, 0.18); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4); }
+    .file-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .file-input { width: auto; padding: 5px 8px; font-size: 0.8rem; }
+    code.ep { background: var(--panel2); padding: 2px 6px; border-radius: 5px; font-size: 0.82rem; }
+    .status-msg { font-size: 0.88rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="index.html">DevFinanceTools</a>
+      <div class="nav-links">
+        <a href="index.html">All Tools</a>
+        <a href="env-secret-checker.html">Env Secret Checker</a>
+        <a href="bank-csv-reconciler.html">Bank CSV Reconciler</a>
+        <a href="openapi-breaking-diff.html">OpenAPI Diff</a>
+        <a href="https://soldevtools.sell.app/product/openapi-breaking-ci-pro-v10" target="_blank" rel="noopener">CI Gate Pro</a>
+      </div>
+    </nav>
+
+    <h1>OpenAPI &amp; Swagger Breaking-Change Diff</h1>
+    <p class="sub">100% client-side OpenAPI 3.x &amp; Swagger 2.0 comparator. Paste or upload two JSON/YAML specifications to catch removed paths, tightened parameters, schema breaks, and generate a Markdown PR comment — zero data leaves your browser.</p>
+
+    <div class="panel">
+      <div class="dual-grid">
+        <div>
+          <div class="file-row">
+            <strong>Baseline Spec (Old / v1)</strong>
+            <input type="file" id="oldFile" class="file-input" accept=".json,.yaml,.yml">
+          </div>
+          <textarea id="oldSpec" rows="12" placeholder="Paste baseline OpenAPI 3.x or Swagger 2.0 JSON/YAML here..."></textarea>
+        </div>
+        <div>
+          <div class="file-row">
+            <strong>Candidate Spec (New / v2)</strong>
+            <input type="file" id="newFile" class="file-input" accept=".json,.yaml,.yml">
+          </div>
+          <textarea id="newSpec" rows="12" placeholder="Paste candidate OpenAPI 3.x or Swagger 2.0 JSON/YAML here..."></textarea>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button id="btnCompare">Compare Specs</button>
+        <button id="btnSample" class="secondary">Load Sample v1 vs v2 Specs</button>
+        <button id="btnCopyMd" class="secondary">Copy Markdown PR Comment</button>
+        <button id="btnClear" class="secondary">Clear</button>
+        <span id="statusMsg" class="status-msg"></span>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">Breaking Changes</div><div class="v err" id="kpiBreaking">0</div></div>
+      <div class="stat"><div class="k">Warnings (Deprecations)</div><div class="v warn" id="kpiWarning">0</div></div>
+      <div class="stat"><div class="k">Safe / Additive</div><div class="v ok" id="kpiSafe">0</div></div>
+      <div class="stat"><div class="k">Total Findings</div><div class="v" id="kpiTotal">0</div></div>
+    </div>
+
+    <div class="panel" style="margin-top:20px;">
+      <div class="pill-row">
+        <button class="pill active" data-filter="ALL">All</button>
+        <button class="pill" data-filter="BREAKING">Breaking</button>
+        <button class="pill" data-filter="WARNING">Warning</button>
+        <button class="pill" data-filter="SAFE">Safe</button>
+        <input id="searchBox" type="text" placeholder="Filter by rule, path, or message..." style="max-width:280px;margin-left:auto;">
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Severity</th>
+              <th>Rule</th>
+              <th>Endpoint</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody id="diffBody">
+            <tr><td colspan="4" style="color:var(--muted);">Click <strong>Load Sample v1 vs v2 Specs</strong> or paste your own specs and click <strong>Compare Specs</strong>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="cta">
+      <div>
+        <strong>Need automated Git-ref CI gates, SARIF 2.1.0 &amp; HTML Executive Reports?</strong><br>
+        <span style="color:var(--muted);font-size:0.92rem;">Upgrade to <strong>OpenAPI Breaking-Change &amp; CI Gate Pro v1.0</strong> ($24) &mdash; compare <code>HEAD~1</code> vs <code>HEAD</code>, scan multi-service spec directories, apply allowlists, and drop directly into GitHub Actions or GitLab CI.</span>
+      </div>
+      <a class="cta-btn" href="https://soldevtools.sell.app/product/openapi-breaking-ci-pro-v10" target="_blank" rel="noopener">Get Pro CI Gate ($24) &rarr;</a>
+    </div>
+
+    <div class="card" style="margin-top:20px;">
+      <h2>Companion Free Offline Tools</h2>
+      <ul>
+        <li><strong>Python CLI (MIT):</strong> <code>pip install openapi-breaking-guard</code> &mdash; <a href="https://pypi.org/project/openapi-breaking-guard/" target="_blank" rel="noopener">PyPI</a> | <a href="https://github.com/tlf2232003-lgtm/openapi-breaking-guard" target="_blank" rel="noopener">GitHub</a></li>
+        <li><strong>VS Code / Cursor Extension (MIT):</strong> <a href="https://open-vsx.org/extension/soldevtools/openapi-breaking-lens" target="_blank" rel="noopener">OpenAPI Breaking-Change Lens on Open VSX</a> | <a href="https://github.com/tlf2232003-lgtm/vscode-openapi-breaking-lens" target="_blank" rel="noopener">GitHub</a></li>
+      </ul>
+    </div>
+
+    <footer>
+      100% client-side OpenAPI diff engine &mdash; zero network requests, zero tracking. Built by <a href="https://github.com/tlf2232003-lgtm" target="_blank" rel="noopener">tlf2232003-lgtm</a>.
+    </footer>
+  </div>
+
+<script>
+(function() {
+  const HTTP_METHODS = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
+  let currentFindings = [];
+  let activeFilter = "ALL";
+
+  function parseYamlScalar(raw) {
+    const val = raw.trim();
+    if (!val || val === "~" || val === "null" || val === "Null" || val === "NULL") return null;
+    if (val === "true" || val === "True" || val === "TRUE") return true;
+    if (val === "false" || val === "False" || val === "FALSE") return false;
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      let inner = val.slice(1, -1);
+      if (val.startsWith('"')) inner = inner.replace(/\\"/g, '"').replace(/\\n/g, "\n").replace(/\\\\/g, "\\");
+      return inner;
+    }
+    if (val.startsWith("[") && val.endsWith("]")) {
+      const inner = val.slice(1, -1).trim();
+      if (!inner) return [];
+      return splitFlow(inner).map(parseYamlScalar);
+    }
+    if (val.startsWith("{") && val.endsWith("}")) {
+      const inner = val.slice(1, -1).trim();
+      if (!inner) return {};
+      const obj = {};
+      for (const part of splitFlow(inner)) {
+        const idx = part.indexOf(":");
+        if (idx !== -1) obj[String(parseYamlScalar(part.slice(0, idx)))] = parseYamlScalar(part.slice(idx + 1));
+      }
+      return obj;
+    }
+    if (/^-?\d+$/.test(val)) return parseInt(val, 10);
+    if (/^-?\d+\.\d+$/.test(val)) return parseFloat(val);
+    return val;
+  }
+
+  function splitFlow(text) {
+    const parts = [];
+    let cur = "", depth = 0, quote = null;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quote) { cur += ch; if (ch === quote && text[i - 1] !== "\\") quote = null; continue; }
+      if (ch === '"' || ch === "'") { quote = ch; cur += ch; }
+      else if (ch === "[" || ch === "{") { depth++; cur += ch; }
+      else if (ch === "]" || ch === "}") { depth--; cur += ch; }
+      else if (ch === "," && depth === 0) { parts.push(cur.trim()); cur = ""; }
+      else cur += ch;
+    }
+    if (cur.trim()) parts.push(cur.trim());
+    return parts;
+  }
+
+  function stripComment(line) {
+    let quote = null;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (quote) { if (ch === quote && (i === 0 || line[i - 1] !== "\\")) quote = null; }
+      else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === "#" && (i === 0 || line[i - 1] === " " || line[i - 1] === "\t")) return line.slice(0, i).trimEnd();
+    }
+    return line.trimEnd();
+  }
+
+  function splitKeyVal(text) {
+    let quote = null;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quote) { if (ch === quote && (i === 0 || text[i - 1] !== "\\")) quote = null; }
+      else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === ":" && (i + 1 === text.length || text[i + 1] === " " || text[i + 1] === "\t")) {
+        return [String(parseYamlScalar(text.slice(0, i).trim())), text.slice(i + 1).trim()];
+      }
+    }
+    return null;
+  }
+
+  function parseSimpleYaml(text) {
+    const tokens = [];
+    for (const raw of text.split(/\r?\n/)) {
+      const cleaned = stripComment(raw);
+      const trimmed = cleaned.trim();
+      if (!trimmed || trimmed === "---" || trimmed === "...") continue;
+      tokens.push([cleaned.length - cleaned.trimStart().length, cleaned.trimStart()]);
+    }
+    if (!tokens.length) return {};
+
+    function parseBlock(idx, minIndent) {
+      if (idx >= tokens.length) return [{}, idx];
+      const [indent0, content0] = tokens[idx];
+      if (content0.startsWith("- ") || content0 === "-") {
+        const items = [];
+        while (idx < tokens.length) {
+          const [ind, cont] = tokens[idx];
+          if (ind < indent0 || ind > indent0 || !(cont.startsWith("- ") || cont === "-")) break;
+          const rest = cont.startsWith("- ") ? cont.slice(2).trim() : "";
+          if (!rest) {
+            idx++;
+            if (idx < tokens.length && tokens[idx][0] > ind) {
+              const [val, ni] = parseBlock(idx, tokens[idx][0]);
+              items.push(val); idx = ni;
+            } else items.push(null);
+          } else {
+            const kv = splitKeyVal(rest);
+            if (kv) {
+              const [k, v] = kv;
+              const obj = {};
+              idx++;
+              if (v) obj[k] = parseYamlScalar(v);
+              else if (idx < tokens.length && tokens[idx][0] > ind + 2) {
+                const [val, ni] = parseBlock(idx, tokens[idx][0]);
+                obj[k] = val; idx = ni;
+              } else obj[k] = null;
+              if (idx < tokens.length && tokens[idx][0] >= ind + 2) {
+                const subIndent = tokens[idx][0];
+                while (idx < tokens.length && tokens[idx][0] === subIndent) {
+                  const sc = tokens[idx][1];
+                  if (sc.startsWith("- ") || sc === "-") break;
+                  const skv = splitKeyVal(sc);
+                  if (!skv) break;
+                  const [sk, sv] = skv;
+                  idx++;
+                  if (sv) obj[sk] = parseYamlScalar(sv);
+                  else if (idx < tokens.length && tokens[idx][0] > subIndent) {
+                    const [sval, ni] = parseBlock(idx, tokens[idx][0]);
+                    obj[sk] = sval; idx = ni;
+                  } else obj[sk] = null;
+                }
+              }
+              items.push(obj);
+            } else { items.push(parseYamlScalar(rest)); idx++; }
+          }
+        }
+        return [items, idx];
+      }
+
+      const map = {};
+      while (idx < tokens.length) {
+        const [ind, cont] = tokens[idx];
+        if (ind < minIndent || ind > indent0) break;
+        const kv = splitKeyVal(cont);
+        if (!kv) { idx++; continue; }
+        const [k, v] = kv;
+        idx++;
+        if (v === "|" || v === ">" || v === "|-" || v === ">-") {
+          const bl = [];
+          while (idx < tokens.length && tokens[idx][0] > ind) { bl.push(tokens[idx][1]); idx++; }
+          map[k] = bl.join("\n");
+        } else if (v) map[k] = parseYamlScalar(v);
+        else if (idx < tokens.length && tokens[idx][0] > ind) {
+          const [val, ni] = parseBlock(idx, tokens[idx][0]);
+          map[k] = val; idx = ni;
+        } else if (idx < tokens.length && tokens[idx][0] === ind && (tokens[idx][1].startsWith("- ") || tokens[idx][1] === "-")) {
+          const [val, ni] = parseBlock(idx, ind);
+          map[k] = val; idx = ni;
+        } else map[k] = {};
+      }
+      return [map, idx];
+    }
+    return parseBlock(0, tokens[0][0])[0];
+  }
+
+  function parseSpec(text) {
+    const trimmed = text.trimStart();
+    if (!trimmed) throw new Error("Specification input is empty.");
+    const obj = trimmed.startsWith("{") ? JSON.parse(text) : parseSimpleYaml(text);
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw new Error("Spec must be a JSON or YAML object.");
+    return obj;
+  }
+
+  function resolveRef(spec, obj, seen) {
+    if (!obj || typeof obj !== "object" || typeof obj.$ref !== "string" || !obj.$ref.startsWith("#/")) return obj;
+    const vis = new Set(seen || []);
+    if (vis.has(obj.$ref)) return obj;
+    vis.add(obj.$ref);
+    let target = spec;
+    for (const rawPart of obj.$ref.slice(2).split("/")) {
+      const part = rawPart.replace(/~1/g, "/").replace(/~0/g, "~");
+      if (target && typeof target === "object" && Object.prototype.hasOwnProperty.call(target, part)) target = target[part];
+      else return obj;
+    }
+    if (target && typeof target === "object") {
+      const merged = Object.assign({}, resolveRef(spec, target, vis));
+      for (const [k, v] of Object.entries(obj)) if (k !== "$ref") merged[k] = v;
+      return merged;
+    }
+    return target;
+  }
+
+  function isSwagger2(spec) { return String(spec.swagger || "").startsWith("2."); }
+
+  function collectParams(spec, pathItem, op) {
+    const m = new Map();
+    for (const list of [pathItem.parameters, op.parameters]) {
+      if (!Array.isArray(list)) continue;
+      for (const raw of list) {
+        const p = resolveRef(spec, raw);
+        if (!p || typeof p !== "object" || p.in === "body" || !p.name) continue;
+        m.set((p.in || "") + ":" + p.name, p);
+      }
+    }
+    return m;
+  }
+
+  function paramSchema(spec, p) {
+    if (p.schema && typeof p.schema === "object") return resolveRef(spec, p.schema);
+    return { type: p.type, format: p.format, enum: p.enum };
+  }
+
+  function flattenProps(spec, schema) {
+    const sch = resolveRef(spec, schema);
+    if (!sch || typeof sch !== "object") return { props: {}, required: new Set() };
+    const props = {}, required = new Set();
+    if (Array.isArray(sch.allOf)) {
+      for (const sub of sch.allOf) {
+        const f = flattenProps(spec, sub);
+        Object.assign(props, f.props);
+        for (const r of f.required) required.add(r);
+      }
+    }
+    if (sch.properties && typeof sch.properties === "object") {
+      for (const [k, v] of Object.entries(sch.properties)) props[k] = resolveRef(spec, v) || {};
+    }
+    if (Array.isArray(sch.required)) for (const r of sch.required) required.add(String(r));
+    return { props, required };
+  }
+
+  function getRequestBody(spec, pathItem, op) {
+    if (isSwagger2(spec)) {
+      const consumes = Array.isArray(op.consumes) ? op.consumes : Array.isArray(spec.consumes) ? spec.consumes : ["application/json"];
+      for (const list of [pathItem.parameters, op.parameters]) {
+        if (!Array.isArray(list)) continue;
+        for (const raw of list) {
+          const p = resolveRef(spec, raw);
+          if (p && p.in === "body") {
+            const cts = {};
+            for (const ct of consumes) cts[ct] = resolveRef(spec, p.schema || {});
+            return { required: Boolean(p.required), content: cts };
+          }
+        }
+      }
+      return { required: false, content: {} };
+    }
+    if (!op.requestBody) return { required: false, content: {} };
+    const rb = resolveRef(spec, op.requestBody);
+    const cts = {};
+    if (rb && rb.content && typeof rb.content === "object") {
+      for (const [ct, media] of Object.entries(rb.content)) cts[ct] = media && media.schema ? resolveRef(spec, media.schema) : {};
+    }
+    return { required: Boolean(rb && rb.required), content: cts };
+  }
+
+  function getResponses(spec, op) {
+    const out = {};
+    const resps = op.responses && typeof op.responses === "object" ? op.responses : {};
+    const produces = Array.isArray(op.produces) ? op.produces : Array.isArray(spec.produces) ? spec.produces : ["application/json"];
+    for (const [code, raw] of Object.entries(resps)) {
+      const resp = resolveRef(spec, raw);
+      const cts = {};
+      if (isSwagger2(spec)) {
+        if (resp && resp.schema) for (const ct of produces) cts[ct] = resolveRef(spec, resp.schema);
+      } else if (resp && resp.content && typeof resp.content === "object") {
+        for (const [ct, media] of Object.entries(resp.content)) cts[ct] = media && media.schema ? resolveRef(spec, media.schema) : {};
+      }
+      out[String(code)] = cts;
+    }
+    return out;
+  }
+
+  function effectiveSec(spec, op) {
+    const sec = Object.prototype.hasOwnProperty.call(op, "security") ? op.security : spec.security;
+    return Array.isArray(sec) ? sec : [];
+  }
+
+  function secSig(sec) {
+    return new Set(sec.filter((x) => x && typeof x === "object").map((x) => JSON.stringify(Object.keys(x).sort())));
+  }
+
+  function diffSpecs(oldSpec, newSpec) {
+    const findings = [];
+    const oldPaths = oldSpec.paths && typeof oldSpec.paths === "object" ? oldSpec.paths : {};
+    const newPaths = newSpec.paths && typeof newSpec.paths === "object" ? newSpec.paths : {};
+
+    for (const p of Object.keys(oldPaths).sort()) {
+      if (!Object.prototype.hasOwnProperty.call(newPaths, p)) {
+        findings.push({ severity: "BREAKING", rule: "PATH_REMOVED", path: p, method: "*", message: "Path '" + p + "' was removed." });
+      }
+    }
+    for (const p of Object.keys(newPaths).sort()) {
+      if (!Object.prototype.hasOwnProperty.call(oldPaths, p)) {
+        findings.push({ severity: "SAFE", rule: "ENDPOINT_ADDED", path: p, method: "*", message: "New path '" + p + "' added." });
+      }
+    }
+
+    for (const p of Object.keys(oldPaths).sort()) {
+      if (!Object.prototype.hasOwnProperty.call(newPaths, p)) continue;
+      const oldItem = resolveRef(oldSpec, oldPaths[p]) || {};
+      const newItem = resolveRef(newSpec, newPaths[p]) || {};
+      for (const m of HTTP_METHODS) {
+        const oldOp = oldItem[m], newOp = newItem[m], mUp = m.toUpperCase();
+        if (oldOp && !newOp) { findings.push({ severity: "BREAKING", rule: "METHOD_REMOVED", path: p, method: mUp, message: "HTTP method " + mUp + " removed from '" + p + "'." }); continue; }
+        if (!oldOp && newOp) { findings.push({ severity: "SAFE", rule: "METHOD_ADDED", path: p, method: mUp, message: "HTTP method " + mUp + " added to '" + p + "'." }); continue; }
+        if (!oldOp || !newOp) continue;
+
+        if (!oldOp.deprecated && newOp.deprecated) {
+          findings.push({ severity: "WARNING", rule: "ENDPOINT_DEPRECATED", path: p, method: mUp, message: "Endpoint " + mUp + " '" + p + "' marked deprecated." });
+        }
+
+        const oldParams = collectParams(oldSpec, oldItem, oldOp);
+        const newParams = collectParams(newSpec, newItem, newOp);
+        for (const [key, np] of newParams.entries()) {
+          if (!oldParams.has(key)) {
+            const isReq = Boolean(np.required) || np.in === "path";
+            findings.push({ severity: isReq ? "BREAKING" : "SAFE", rule: isReq ? "REQUIRED_PARAM_ADDED" : "OPTIONAL_PARAM_ADDED", path: p, method: mUp, message: "New " + (isReq ? "required" : "optional") + " " + np.in + " parameter '" + np.name + "' added." });
+          }
+        }
+        for (const [key, op] of oldParams.entries()) {
+          if (!newParams.has(key)) { findings.push({ severity: "BREAKING", rule: "PARAM_REMOVED", path: p, method: mUp, message: "Parameter '" + op.name + "' (" + op.in + ") removed." }); continue; }
+          const np = newParams.get(key);
+          if (!op.required && np.required) findings.push({ severity: "BREAKING", rule: "PARAM_BECAME_REQUIRED", path: p, method: mUp, message: "Parameter '" + op.name + "' changed from optional to required." });
+          if (!op.deprecated && np.deprecated) findings.push({ severity: "WARNING", rule: "PARAM_DEPRECATED", path: p, method: mUp, message: "Parameter '" + op.name + "' marked deprecated." });
+          const os = paramSchema(oldSpec, op), ns = paramSchema(newSpec, np);
+          if (os.type && ns.type && os.type !== ns.type) findings.push({ severity: "BREAKING", rule: "PARAM_TYPE_CHANGED", path: p, method: mUp, message: "Parameter '" + op.name + "' type changed from '" + os.type + "' to '" + ns.type + "'." });
+          if ((os.format || ns.format) && os.format !== ns.format) findings.push({ severity: "BREAKING", rule: "PARAM_FORMAT_CHANGED", path: p, method: mUp, message: "Parameter '" + op.name + "' format changed from '" + (os.format || "none") + "' to '" + (ns.format || "none") + "'." });
+          if (Array.isArray(os.enum) && Array.isArray(ns.enum)) {
+            const rem = os.enum.filter((v) => !ns.enum.includes(v));
+            if (rem.length) findings.push({ severity: "BREAKING", rule: "PARAM_ENUM_REMOVED", path: p, method: mUp, message: "Parameter '" + op.name + "' removed enum values: " + rem.join(", ") + "." });
+          }
+        }
+
+        const oldRb = getRequestBody(oldSpec, oldItem, oldOp);
+        const newRb = getRequestBody(newSpec, newItem, newOp);
+        if (!oldRb.required && newRb.required) findings.push({ severity: "BREAKING", rule: "REQUEST_BODY_BECAME_REQUIRED", path: p, method: mUp, message: "Request body became required." });
+        for (const ct of Object.keys(oldRb.content)) {
+          if (!Object.prototype.hasOwnProperty.call(newRb.content, ct)) { findings.push({ severity: "BREAKING", rule: "REQUEST_CONTENT_TYPE_REMOVED", path: p, method: mUp, message: "Request content-type '" + ct + "' removed." }); continue; }
+          const of = flattenProps(oldSpec, oldRb.content[ct]), nf = flattenProps(newSpec, newRb.content[ct]);
+          for (const r of nf.required) if (!of.required.has(r)) findings.push({ severity: "BREAKING", rule: "REQUIRED_REQUEST_PROP_ADDED", path: p, method: mUp, message: "Request (" + ct + ") added required property '" + r + "'." });
+          for (const prop of Object.keys(of.props)) {
+            if (nf.props[prop] && of.props[prop].type && nf.props[prop].type && of.props[prop].type !== nf.props[prop].type) {
+              findings.push({ severity: "BREAKING", rule: "REQUEST_PROP_TYPE_CHANGED", path: p, method: mUp, message: "Request property '" + prop + "' type changed from '" + of.props[prop].type + "' to '" + nf.props[prop].type + "'." });
+            }
+          }
+        }
+
+        const oldResps = getResponses(oldSpec, oldOp), newResps = getResponses(newSpec, newOp);
+        for (const code of Object.keys(oldResps)) {
+          if (!Object.prototype.hasOwnProperty.call(newResps, code)) {
+            if (code.startsWith("2")) findings.push({ severity: "BREAKING", rule: "RESPONSE_2XX_REMOVED", path: p, method: mUp, message: "Success response '" + code + "' removed." });
+            continue;
+          }
+          for (const ct of Object.keys(oldResps[code])) {
+            if (!Object.prototype.hasOwnProperty.call(newResps[code], ct)) { findings.push({ severity: "BREAKING", rule: "RESPONSE_CONTENT_TYPE_REMOVED", path: p, method: mUp, message: "Response " + code + " content-type '" + ct + "' removed." }); continue; }
+            const of = flattenProps(oldSpec, oldResps[code][ct]), nf = flattenProps(newSpec, newResps[code][ct]);
+            for (const prop of Object.keys(of.props)) {
+              if (!Object.prototype.hasOwnProperty.call(nf.props, prop)) findings.push({ severity: "BREAKING", rule: "RESPONSE_PROP_REMOVED", path: p, method: mUp, message: "Response " + code + " (" + ct + ") removed property '" + prop + "'." });
+              else if (of.props[prop].type && nf.props[prop].type && of.props[prop].type !== nf.props[prop].type) findings.push({ severity: "BREAKING", rule: "RESPONSE_PROP_TYPE_CHANGED", path: p, method: mUp, message: "Response " + code + " (" + ct + ") property '" + prop + "' type changed from '" + of.props[prop].type + "' to '" + nf.props[prop].type + "'." });
+            }
+            for (const prop of Object.keys(nf.props)) {
+              if (!Object.prototype.hasOwnProperty.call(of.props, prop)) findings.push({ severity: "SAFE", rule: "RESPONSE_PROP_ADDED", path: p, method: mUp, message: "Response " + code + " (" + ct + ") added property '" + prop + "'." });
+            }
+          }
+        }
+
+        const oldSigs = secSig(effectiveSec(oldSpec, oldOp)), newSigs = secSig(effectiveSec(newSpec, newOp));
+        if (oldSigs.size === 0 && newSigs.size > 0) {
+          findings.push({ severity: "BREAKING", rule: "SECURITY_TIGHTENED", path: p, method: mUp, message: "Security requirement added to previously public endpoint." });
+        } else if (oldSigs.size > 0 && newSigs.size > 0) {
+          let preserved = false;
+          for (const s of oldSigs) if (newSigs.has(s)) preserved = true;
+          if (!preserved) findings.push({ severity: "BREAKING", rule: "SECURITY_TIGHTENED", path: p, method: mUp, message: "Security requirements tightened without preserving previous scheme." });
+        }
+      }
+    }
+    return findings;
+  }
+
+  function esc(str) {
+    return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function render() {
+    const q = document.getElementById("searchBox").value.trim().toLowerCase();
+    const breaking = currentFindings.filter((f) => f.severity === "BREAKING").length;
+    const warning = currentFindings.filter((f) => f.severity === "WARNING").length;
+    const safe = currentFindings.filter((f) => f.severity === "SAFE").length;
+    document.getElementById("kpiBreaking").textContent = String(breaking);
+    document.getElementById("kpiWarning").textContent = String(warning);
+    document.getElementById("kpiSafe").textContent = String(safe);
+    document.getElementById("kpiTotal").textContent = String(currentFindings.length);
+
+    const rows = currentFindings.filter((f) => {
+      if (activeFilter !== "ALL" && f.severity !== activeFilter) return false;
+      if (q && !(f.rule + " " + f.path + " " + f.method + " " + f.message).toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    const tbody = document.getElementById("diffBody");
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);">No matching findings.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map((f) =>
+      '<tr>' +
+      '<td><span class="sev sev-' + esc(f.severity) + '">' + esc(f.severity) + '</span></td>' +
+      '<td><code>' + esc(f.rule) + '</code></td>' +
+      '<td><code class="ep">' + esc(f.method) + ' ' + esc(f.path) + '</code></td>' +
+      '<td>' + esc(f.message) + '</td>' +
+      '</tr>'
+    ).join("");
+  }
+
+  function runDiff() {
+    const status = document.getElementById("statusMsg");
+    try {
+      const oldS = parseSpec(document.getElementById("oldSpec").value);
+      const newS = parseSpec(document.getElementById("newSpec").value);
+      currentFindings = diffSpecs(oldS, newS);
+      render();
+      status.textContent = "Diff complete (" + currentFindings.length + " findings).";
+    } catch (err) {
+      status.textContent = "Parse error: " + err.message;
+    }
+  }
+
+  function buildMarkdown() {
+    const b = currentFindings.filter((f) => f.severity === "BREAKING").length;
+    const w = currentFindings.filter((f) => f.severity === "WARNING").length;
+    const s = currentFindings.filter((f) => f.severity === "SAFE").length;
+    const lines = [
+      "### OpenAPI Breaking-Change Diff",
+      "",
+      "- **Breaking:** " + b + " | **Warnings:** " + w + " | **Safe:** " + s,
+      "",
+    ];
+    if (!currentFindings.length) {
+      lines.push("No API changes detected.");
+      return lines.join("\n");
+    }
+    lines.push("| Severity | Rule | Endpoint | Details |");
+    lines.push("| --- | --- | --- | --- |");
+    for (const f of currentFindings) {
+      lines.push("| **" + f.severity + "** | " + f.rule + " | " + f.method + " " + f.path + " | " + f.message + " |");
+    }
+    return lines.join("\n");
+  }
+
+  const SAMPLE_V1 = [
+    "openapi: 3.0.3",
+    "info:",
+    "  title: Billing API",
+    '  version: "1.0.0"',
+    "paths:",
+    "  /invoices:",
+    "    get:",
+    "      operationId: listInvoices",
+    "      parameters:",
+    "        - name: status",
+    "          in: query",
+    "          required: false",
+    "          schema:",
+    "            type: string",
+    "            enum: [draft, open, paid]",
+    "      responses:",
+    '        "200":',
+    "          description: OK",
+    "          content:",
+    "            application/json:",
+    "              schema:",
+    "                type: object",
+    "                properties:",
+    "                  id:",
+    "                    type: string",
+    "                  total_cents:",
+    "                    type: integer",
+    "                  currency:",
+    "                    type: string",
+    "    post:",
+    "      operationId: createInvoice",
+    "      requestBody:",
+    "        required: false",
+    "        content:",
+    "          application/json:",
+    "            schema:",
+    "              type: object",
+    "              required: [customer_id]",
+    "              properties:",
+    "                customer_id:",
+    "                  type: string",
+    "                memo:",
+    "                  type: string",
+    "      responses:",
+    '        "201":',
+    "          description: Created",
+    "  /legacy/export:",
+    "    get:",
+    "      operationId: legacyExport",
+    "      responses:",
+    '        "200":',
+    "          description: CSV export",
+  ].join("\n");
+
+  const SAMPLE_V2 = [
+    "openapi: 3.0.3",
+    "info:",
+    "  title: Billing API",
+    '  version: "2.0.0"',
+    "paths:",
+    "  /invoices:",
+    "    get:",
+    "      operationId: listInvoices",
+    "      deprecated: true",
+    "      security:",
+    "        - bearerAuth: []",
+    "      parameters:",
+    "        - name: status",
+    "          in: query",
+    "          required: true",
+    "          schema:",
+    "            type: string",
+    "            enum: [open, paid]",
+    "        - name: limit",
+    "          in: query",
+    "          required: false",
+    "          schema:",
+    "            type: integer",
+    "      responses:",
+    '        "200":',
+    "          description: OK",
+    "          content:",
+    "            application/json:",
+    "              schema:",
+    "                type: object",
+    "                properties:",
+    "                  id:",
+    "                    type: string",
+    "                  total_cents:",
+    "                    type: string",
+    "                  paid_at:",
+    "                    type: string",
+    "    post:",
+    "      operationId: createInvoice",
+    "      requestBody:",
+    "        required: true",
+    "        content:",
+    "          application/json:",
+    "            schema:",
+    "              type: object",
+    "              required: [customer_id, tax_region]",
+    "              properties:",
+    "                customer_id:",
+    "                  type: string",
+    "                tax_region:",
+    "                  type: string",
+    "      responses:",
+    '        "201":',
+    "          description: Created",
+    "  /health:",
+    "    get:",
+    "      operationId: healthCheck",
+    "      responses:",
+    '        "200":',
+    "          description: Healthy",
+  ].join("\n");
+
+  document.getElementById("btnCompare").addEventListener("click", runDiff);
+  document.getElementById("btnSample").addEventListener("click", function() {
+    document.getElementById("oldSpec").value = SAMPLE_V1;
+    document.getElementById("newSpec").value = SAMPLE_V2;
+    runDiff();
+  });
+  document.getElementById("btnCopyMd").addEventListener("click", function() {
+    const md = buildMarkdown();
+    navigator.clipboard.writeText(md).then(function() {
+      document.getElementById("statusMsg").textContent = "Markdown PR comment copied to clipboard!";
+    }, function() {
+      document.getElementById("statusMsg").textContent = "Copy failed — select from browser console or retry.";
+    });
+  });
+  document.getElementById("btnClear").addEventListener("click", function() {
+    document.getElementById("oldSpec").value = "";
+    document.getElementById("newSpec").value = "";
+    currentFindings = [];
+    render();
+    document.getElementById("statusMsg").textContent = "Cleared.";
+  });
+  document.getElementById("searchBox").addEventListener("input", render);
+
+  document.querySelectorAll(".pill").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      document.querySelectorAll(".pill").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeFilter = btn.getAttribute("data-filter") || "ALL";
+      render();
+    });
+  });
+
+  function wireFile(inputId, targetId) {
+    document.getElementById(inputId).addEventListener("change", function(ev) {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = function() {
+        document.getElementById(targetId).value = String(reader.result || "");
+        if (document.getElementById("oldSpec").value && document.getElementById("newSpec").value) runDiff();
+      };
+      reader.readAsText(f);
+    });
+  }
+  wireFile("oldFile", "oldSpec");
+  wireFile("newFile", "newSpec");
+})();
+<\/script>
+</body>
+</html>
