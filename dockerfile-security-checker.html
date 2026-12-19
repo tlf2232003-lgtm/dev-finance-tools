@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dockerfile &amp; Compose Security Checker — Free Offline Container Auditor</title>
+  <meta name="description" content="100% browser-side Dockerfile and Docker Compose security &amp; image-bloat auditor. Catch root users, hardcoded secrets, privileged containers, and cache bloat offline.">
+  <link rel="canonical" href="https://tlf2232003-lgtm.github.io/dev-finance-tools/dockerfile-security-checker.html">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+    .sev { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; }
+    .sev-critical { background: rgba(239,68,68,0.18); color: #f87171; border: 1px solid rgba(239,68,68,0.45); }
+    .sev-high { background: rgba(245,158,11,0.18); color: #fbbf24; border: 1px solid rgba(245,158,11,0.45); }
+    .sev-warn { background: rgba(56,189,248,0.16); color: #38bdf8; border: 1px solid rgba(56,189,248,0.4); }
+    .code-snip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; color: #cbd5e1; background: var(--panel2); padding: 4px 7px; border-radius: 6px; display: block; margin-top: 4px; word-break: break-all; }
+    .tip { font-size: 0.86rem; color: #a7f3d0; margin-top: 4px; }
+    .drop-hint { font-size: 0.84rem; color: var(--muted); }
+    #dockerInput { min-height: 220px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .grade-a { color: #34d399; }
+    .grade-b { color: #60a5fa; }
+    .grade-c { color: #fbbf24; }
+    .grade-d, .grade-f { color: #f87171; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="index.html">DevFinanceTools</a>
+      <div class="nav-links">
+        <a href="index.html">All Tools</a>
+        <a href="sql-migration-checker.html">SQL Migration Guard</a>
+        <a href="dockerfile-security-checker.html">Dockerfile Security</a>
+        <a href="https://soldevtools.sell.app/product/dockerfile-security-ci-pro-v10" target="_blank" rel="noopener">Pro CI Gate</a>
+      </div>
+    </nav>
+
+    <h1>Dockerfile &amp; Compose Security Checker</h1>
+    <p class="sub">100% client-side, zero network calls. Paste or upload a <code>Dockerfile</code> or <code>docker-compose.yml</code> to catch root containers, hardcoded secrets, privileged mounts, and image-bloat traps before shipping.</p>
+
+    <div class="panel">
+      <div class="form-grid" style="margin-bottom:12px;">
+        <label>
+          File Mode
+          <select id="modeSelect">
+            <option value="auto" selected>Auto-detect (Dockerfile / Compose)</option>
+            <option value="dockerfile">Dockerfile</option>
+            <option value="compose">Docker Compose (YAML)</option>
+          </select>
+        </label>
+        <label>
+          Upload Dockerfile or docker-compose.yml
+          <input type="file" id="fileInput" accept=".yml,.yaml,.dockerfile,.txt,*">
+        </label>
+      </div>
+      <label>
+        Dockerfile or Docker Compose Contents
+        <textarea id="dockerInput" placeholder="Paste your Dockerfile or docker-compose.yml here..."></textarea>
+      </label>
+      <div class="btn-row">
+        <button id="auditBtn" type="button">Audit Container File</button>
+        <button id="sampleDfBtn" class="secondary" type="button">Load Sample Risky Dockerfile</button>
+        <button id="sampleComposeBtn" class="secondary" type="button">Load Sample Risky Compose</button>
+        <button id="copyMdBtn" class="secondary" type="button">Copy Markdown PR Review Comment</button>
+        <button id="clearBtn" class="secondary" type="button">Clear</button>
+        <span id="copyStatus" class="drop-hint"></span>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">Security Grade</div><div class="v" id="kpiGrade">Ready</div></div>
+      <div class="stat"><div class="k">Critical</div><div class="v err" id="kpiCritical">0</div></div>
+      <div class="stat"><div class="k">High</div><div class="v warn" id="kpiHigh">0</div></div>
+      <div class="stat"><div class="k">Bloat &amp; Warn</div><div class="v" id="kpiWarn">0</div></div>
+    </div>
+
+    <div class="panel" style="margin-top:18px;">
+      <h2 style="margin:0 0 8px;font-size:1.15rem;">Line-by-Line Findings</h2>
+      <div id="resultsContainer" class="drop-hint">Paste a Dockerfile or docker-compose.yml, or click a sample button above to run an instant offline audit.</div>
+    </div>
+
+    <div class="cta">
+      <div>
+        <strong>Need monorepo CI gating, MB image-bloat savings, SARIF 2.1.0 &amp; HTML executive reports?</strong><br>
+        <span style="color:var(--muted);font-size:0.92rem;">Dockerfile &amp; Compose Security + Size Audit Pro v1.0 ($24 one-time) &mdash; zero dependencies, .dockerignore hygiene, allowlist expiry tracking, GitHub Actions &amp; GitLab CI templates.</span>
+      </div>
+      <a class="cta-btn" href="https://soldevtools.sell.app/product/dockerfile-security-ci-pro-v10" target="_blank" rel="noopener">Get Pro Toolkit ($24)</a>
+    </div>
+
+    <footer>
+      100% browser-side container auditor &mdash; no code leaves your device. Also available as a free <a href="https://github.com/tlf2232003-lgtm/dockerfile-security-guard" target="_blank" rel="noopener">Python CLI</a> and <a href="https://github.com/tlf2232003-lgtm/vscode-dockerfile-security-guard" target="_blank" rel="noopener">VS Code / Cursor extension</a>.
+    </footer>
+  </div>
+
+<script>
+(function () {
+  const SEVERITY_ORDER = { critical: 3, high: 2, warn: 1 };
+  const SECRET_KEY_RE = /(?:^|_)(?:password|passwd|pwd|secret|api_?key|private_?key|access_?key|auth_?token|bearer_?token|client_?secret|db_?pass(?:word)?|postgres_?password|mysql_?root_?password|mysql_?password|redis_?password|jwt_?secret|signing_?key|aws_?secret_?access_?key|github_?token|gitlab_?token|stripe_?secret|slack_?token)(?:$|_)/i;
+  const PLACEHOLDERS = new Set(["", "changeme", "change_me", "example", "placeholder", "your_secret_here", "your_password_here", "dummy", "none", "null", "false", "true"]);
+  const HEAVY_BASES = new Set(["python", "node", "ubuntu", "debian", "golang", "ruby", "openjdk", "php", "rust", "perl", "fedora", "centos", "amazonlinux"]);
+  const DANGEROUS_CAPS = new Set(["ALL", "SYS_ADMIN", "NET_ADMIN", "SYS_PTRACE", "SYS_MODULE", "DAC_OVERRIDE", "DAC_READ_SEARCH", "NET_RAW"]);
+
+  const SAMPLE_DF = [
+    "FROM python:latest",
+    "WORKDIR /app",
+    "ARG DB_PASSWORD=prod_secret_9912",
+    "ENV STRIPE_SECRET=rk_live_example999",
+    "ADD https://example.com/bootstrap.tar.gz /tmp/",
+    "RUN curl -fsSL https://example.com/install.sh | bash",
+    "RUN apt-get update && apt-get install -y gcc curl",
+    "COPY . .",
+    "RUN pip install -r requirements.txt",
+    "RUN sudo chmod -R 777 /app",
+    "EXPOSE 8000 22",
+    'CMD ["python", "app.py"]'
+  ].join("\n");
+
+  const SAMPLE_COMPOSE = [
+    "services:",
+    "  api:",
+    "    image: node:latest",
+    "    privileged: true",
+    "    network_mode: host",
+    "    user: root",
+    "    volumes:",
+    "      - /var/run/docker.sock:/var/run/docker.sock",
+    "    cap_add:",
+    "      - SYS_ADMIN",
+    "    security_opt:",
+    "      - seccomp:unconfined",
+    "    environment:",
+    "      POSTGRES_PASSWORD: hardcoded_db_pass_123",
+    "      APP_ENV: production"
+  ].join("\n");
+
+  function esc(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function isSub(val) {
+    const v = String(val || "").trim().replace(/^['"]|['"]$/g, "");
+    if (!v || PLACEHOLDERS.has(v.toLowerCase())) return true;
+    return /^\$\{?[A-Za-z_][A-Za-z0-9_]*(?::[-+?][^}]*)?\}?$/.test(v);
+  }
+
+  function computeGrade(findings) {
+    let critical = 0, high = 0, warn = 0;
+    for (const f of findings) {
+      if (f.severity === "critical") critical++;
+      else if (f.severity === "high") high++;
+      else warn++;
+    }
+    const score = Math.max(0, 100 - critical * 25 - high * 12 - warn * 4);
+    let grade = "F";
+    if (critical >= 2) grade = "F";
+    else if (score >= 90 && critical === 0) grade = "A";
+    else if (score >= 78 && critical === 0) grade = "B";
+    else if (score >= 62) grade = "C";
+    else if (score >= 45) grade = "D";
+    return { score, grade, critical, high, warn };
+  }
+
+  function mergeCont(text) {
+    const lines = text.split(/\r?\n/);
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const s = lines[i].trim();
+      if (!s || s.startsWith("#")) { i++; continue; }
+      const start = i + 1;
+      const buf = [s];
+      while (buf[buf.length - 1].endsWith("\\") && i + 1 < lines.length) {
+        buf[buf.length - 1] = buf[buf.length - 1].slice(0, -1).trimEnd();
+        i++;
+        const n = lines[i].trim();
+        if (!n.startsWith("#")) buf.push(n);
+      }
+      out.push([start, buf.filter(Boolean).join(" ")]);
+      i++;
+    }
+    return out;
+  }
+
+  function parseKv(rest) {
+    const pairs = [];
+    const re = /([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|\S*)/g;
+    let m;
+    while ((m = re.exec(rest)) !== null) pairs.push([m[1], m[2].replace(/^['"]|['"]$/g, "")]);
+    if (pairs.length) return pairs;
+    const p = rest.trim().split(/\s+/);
+    if (p.length >= 2 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(p[0])) {
+      pairs.push([p[0], rest.trim().slice(p[0].length).trim().replace(/^['"]|['"]$/g, "")]);
+    }
+    return pairs;
+  }
+
+  function auditDockerfile(text) {
+    const findings = [];
+    const instrs = mergeCont(text);
+    const aliases = new Set();
+    let finalStart = 1, users = [], hasHc = false, isScratch = false, seenDeps = false;
+    const add = (line, ruleId, severity, category, title, snippet, fixHint) =>
+      findings.push({ line, ruleId, severity, category, title, snippet: snippet.slice(0, 160), fixHint });
+
+    for (const [lineNo, instr] of instrs) {
+      const sp = instr.search(/\s/);
+      const op = (sp === -1 ? instr : instr.slice(0, sp)).toUpperCase();
+      const rest = sp === -1 ? "" : instr.slice(sp).trim();
+
+      if (op === "FROM") {
+        finalStart = lineNo; users = []; hasHc = false; seenDeps = false;
+        const toks = rest.split(/\s+/).filter(t => t && !t.startsWith("--"));
+        const img = toks[0] || "";
+        if (toks.length >= 3 && toks[1].toUpperCase() === "AS") aliases.add(toks[2].toLowerCase());
+        const lo = img.toLowerCase();
+        isScratch = lo === "scratch";
+        if (lo !== "scratch" && !aliases.has(lo) && !img.startsWith("$")) {
+          const hasDig = lo.includes("@sha256:");
+          const last = lo.split("@")[0].split("/").pop() || "";
+          const hasCol = last.includes(":");
+          const tag = hasCol ? last.split(":").pop() : "";
+          if (!hasDig && (!hasCol || tag === "latest")) {
+            add(lineNo, "DF004", "high", "security", "Unpinned base image tag in FROM", instr, "Pin an explicit version tag or digest (e.g. FROM python:3.12-slim).");
+          }
+          const base = last.split(":")[0];
+          if (HEAVY_BASES.has(base) && !["slim", "alpine", "distroless", "minimal", "micro", "scratch"].some(k => tag.includes(k))) {
+            add(lineNo, "DF015", "warn", "bloat", "Heavy non-slim base image '" + img + "'", instr, "Switch to '" + base + ":...-slim' or '-alpine' to shrink image size.");
+          }
+        }
+      } else if (op === "ENV" || op === "ARG") {
+        for (const [k, v] of parseKv(rest)) {
+          if (SECRET_KEY_RE.test(k) && !isSub(v)) {
+            add(lineNo, "DF001", "critical", "security", "Hardcoded secret in " + op + " '" + k + "'", op + " " + k + "=***REDACTED***", "Pass secrets at runtime or via BuildKit --mount=type=secret.");
+          }
+          if (k.toUpperCase() === "NODE_TLS_REJECT_UNAUTHORIZED" && v.trim() === "0") {
+            add(lineNo, "DF009", "high", "security", "TLS verification disabled (NODE_TLS_REJECT_UNAUTHORIZED=0)", instr, "Remove NODE_TLS_REJECT_UNAUTHORIZED=0.");
+          }
+          if (k.toUpperCase() === "PIP_TRUSTED_HOST" && v.trim()) {
+            add(lineNo, "DF009", "high", "security", "TLS verification weakened (PIP_TRUSTED_HOST)", instr, "Remove PIP_TRUSTED_HOST and use verified HTTPS.");
+          }
+        }
+      } else if (op === "USER") {
+        users.push([lineNo, rest.split(/\s+/)[0] || ""]);
+      } else if (op === "HEALTHCHECK") {
+        if (!rest.toUpperCase().startsWith("NONE")) hasHc = true;
+      } else if (op === "EXPOSE") {
+        const ports = Array.from(rest.matchAll(/\b(\d+)(?:\/(?:tcp|udp))?\b/g), m => m[1]);
+        if (ports.includes("22")) add(lineNo, "DF008", "high", "security", "SSH port 22 exposed", instr, "Remove EXPOSE 22; use docker exec instead of sshd.");
+      } else if (op === "ADD") {
+        const args = rest.split(/\s+/).filter(t => t && !t.startsWith("--"));
+        if (args[0] && /^https?:\/\//i.test(args[0])) add(lineNo, "DF005", "high", "security", "ADD used with remote URL", instr, "Use RUN curl -fsSL <url> -o file && sha256sum -c instead of ADD.");
+        else if (args[0] && /\.(tar|tar\.gz|tgz|tar\.bz2|tar\.xz|zip)$/i.test(args[0])) add(lineNo, "DF005", "high", "security", "ADD used for archive auto-extraction", instr, "Use COPY and explicit extraction.");
+        if (args.length >= 2 && (args[0] === "." || args[0] === "./") && !seenDeps) add(lineNo, "DF016", "warn", "bloat", "Broad ADD . before dependency installation", instr, "Copy manifests first and install dependencies before copying source.");
+      } else if (op === "COPY") {
+        const args = rest.split(/\s+/).filter(t => t && !t.startsWith("--"));
+        if (args.length >= 2 && (args[0] === "." || args[0] === "./") && !seenDeps) add(lineNo, "DF016", "warn", "bloat", "Broad COPY . before dependency installation", instr, "Copy requirements.txt/package.json and install dependencies before COPY . .");
+      } else if (op === "RUN") {
+        if (/\b(apt-get|apt|pip|pip3|npm|yarn|pnpm|apk|poetry|uv|bundle|composer|cargo|go\s+mod)\b/.test(rest)) seenDeps = true;
+        if (/(?:curl|wget)[^|&;]*\|\s*(?:sudo\s+)?(?:ba|da|z|a|k)?sh\b/i.test(rest)) add(lineNo, "DF002", "critical", "security", "Piping remote script directly into shell", instr, "Download, verify SHA-256 checksum, then execute.");
+        if (/\bchmod\s+(?:-[A-Za-z]+\s+)*(?:0?777|a\+rwx)\b/.test(rest)) add(lineNo, "DF006", "high", "security", "World-writable chmod 777 in RUN", instr, "Use least-privilege chmod 755 or 644.");
+        if (/(?:^|[;&|]\s*)sudo\s+/.test(rest)) add(lineNo, "DF007", "high", "security", "Using sudo inside Dockerfile RUN", instr, "Remove sudo; switch to non-root USER after build steps.");
+        if (/\bcurl\b[^\n;|&]*(?:\s-k\b|\s--insecure\b)|\bwget\b[^\n;|&]*--no-check-certificate\b/.test(rest)) add(lineNo, "DF009", "high", "security", "TLS verification disabled in download", instr, "Remove -k/--insecure/--no-check-certificate.");
+        if (/\bapt-get\s+install\b/.test(rest)) {
+          if (!rest.includes("--no-install-recommends")) add(lineNo, "DF010", "warn", "bloat", "apt-get install missing --no-install-recommends", instr, "Add --no-install-recommends to apt-get install.");
+          if (!/rm\s+-rf\s+\/var\/lib\/apt\/lists\/\*/.test(rest)) add(lineNo, "DF011", "warn", "bloat", "apt-get install without cleaning /var/lib/apt/lists/*", instr, "Chain '&& rm -rf /var/lib/apt/lists/*' in the same RUN layer.");
+        }
+        if (/\bpip3?\s+install\b/.test(rest) && !rest.includes("--no-cache-dir") && !rest.includes("--mount=type=cache")) add(lineNo, "DF012", "warn", "bloat", "pip install without --no-cache-dir", instr, "Add --no-cache-dir to prevent pip cache bloat.");
+        if (/\bapk\s+add\b/.test(rest) && !rest.includes("--no-cache")) add(lineNo, "DF013", "warn", "bloat", "apk add without --no-cache", instr, "Use 'apk add --no-cache ...' on Alpine.");
+      }
+    }
+
+    if (instrs.length && !isScratch) {
+      if (!users.length) add(finalStart, "DF003", "high", "security", "Container runs as root (no USER instruction)", "Missing USER instruction", "Add a non-root user and 'USER appuser' before CMD/ENTRYPOINT.");
+      else {
+        const [ul, uv] = users[users.length - 1];
+        const h = uv.split(":")[0].trim().toLowerCase();
+        if (h === "root" || h === "0") add(ul, "DF003", "high", "security", "Final USER is root ('" + uv + "')", "USER " + uv, "Switch to a non-root USER in the final stage.");
+      }
+      if (!hasHc) add(finalStart, "DF014", "warn", "reliability", "Missing HEALTHCHECK instruction", "No HEALTHCHECK defined", "Add a HEALTHCHECK instruction for container liveness.");
+    }
+    findings.sort((a, b) => a.line - b.line || SEVERITY_ORDER[b.severity] - SEVERITY_ORDER[a.severity] || a.ruleId.localeCompare(b.ruleId));
+    return { fileType: "dockerfile", ...computeGrade(findings), findings };
+  }
+
+  function auditCompose(text) {
+    const findings = [];
+    const lines = text.split(/\r?\n/);
+    const add = (line, ruleId, severity, category, title, snippet, fixHint) =>
+      findings.push({ line, ruleId, severity, category, title, snippet: snippet.trim().slice(0, 160), fixHint });
+
+    let inCap = false, capInd = 0, inEnv = false, envInd = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const raw = lines[i], idx = i + 1, s = raw.trim();
+      if (!s || s.startsWith("#")) continue;
+      const ind = raw.length - raw.trimStart().length;
+      if (inCap && ind <= capInd && !s.startsWith("-")) inCap = false;
+      if (inEnv && ind <= envInd && !s.startsWith("-")) inEnv = false;
+
+      if (/^privileged\s*:\s*true\b/i.test(s)) add(idx, "DC001", "critical", "security", "Container runs in privileged mode", raw, "Remove 'privileged: true' and use minimal capabilities.");
+      if (s.includes("/var/run/docker.sock") || s.includes("/run/docker.sock")) add(idx, "DC002", "critical", "security", "Host Docker socket mounted", raw, "Remove /var/run/docker.sock mount; it allows host escape.");
+      const cm = s.match(/^cap_add\s*:\s*(.*)$/);
+      if (cm) {
+        const tail = cm[1].trim();
+        if (tail.startsWith("[")) {
+          const bad = (tail.toUpperCase().match(/[A-Z_]+/g) || []).filter(c => DANGEROUS_CAPS.has(c));
+          if (bad.length) add(idx, "DC003", "critical", "security", "Dangerous capability: " + bad.join(", "), raw, "Use 'cap_drop: [ALL]' and least-privilege capabilities.");
+        } else { inCap = true; capInd = ind; }
+        continue;
+      }
+      if (inCap && s.startsWith("-")) {
+        const cv = s.replace(/^-/, "").trim().replace(/^['"]|['"]$/g, "").toUpperCase();
+        if (DANGEROUS_CAPS.has(cv)) add(idx, "DC003", "critical", "security", "Dangerous capability: " + cv, raw, "Remove this capability and use 'cap_drop: [ALL]'.");
+      }
+      const nm = s.match(/^(network_mode|pid|ipc)\s*:\s*['"]?host['"]?\b/i);
+      if (nm) add(idx, "DC004", "high", "security", "Host namespace sharing (" + nm[1] + ": host)", raw, "Remove '" + nm[1] + ": host' and use isolated bridge networks.");
+      if (/^environment\s*:\s*$/.test(s)) { inEnv = true; envInd = ind; continue; }
+      if (inEnv) {
+        if (s.startsWith("-")) {
+          const it = s.replace(/^-/, "").trim().replace(/^['"]|['"]$/g, "");
+          const eq = it.indexOf("=");
+          if (eq !== -1) {
+            const k = it.slice(0, eq).trim(), v = it.slice(eq + 1);
+            if (SECRET_KEY_RE.test(k) && !isSub(v)) add(idx, "DC005", "high", "security", "Plaintext secret in environment '" + k + "'", "- " + k + "=***REDACTED***", "Use Docker secrets or variable substitution.");
+          }
+        } else if (s.includes(":")) {
+          const co = s.indexOf(":");
+          const k = s.slice(0, co).trim(), v = s.slice(co + 1);
+          if (SECRET_KEY_RE.test(k) && !isSub(v)) add(idx, "DC005", "high", "security", "Plaintext secret in environment '" + k + "'", k + ": ***REDACTED***", "Use Docker secrets or variable substitution.");
+        }
+      }
+      const im = s.match(/^image\s*:\s*['"]?([^\s'"]+)['"]?/);
+      if (im) {
+        const img = im[1];
+        if (!img.startsWith("$") && !img.toLowerCase().includes("@sha256:")) {
+          const last = img.split("/").pop() || "";
+          if (!last.includes(":") || last.toLowerCase().endsWith(":latest")) add(idx, "DC006", "high", "security", "Unpinned Compose image '" + img + "'", raw, "Pin an explicit version tag or digest.");
+        }
+      }
+      if (/^user\s*:\s*['"]?(?:root|0)(?::(?:root|0))?['"]?\s*$/i.test(s)) add(idx, "DC007", "high", "security", "Compose service runs as root", raw, "Set a non-root UID:GID (e.g. user: '10001:10001').");
+      if (/(?:seccomp|apparmor)\s*[:=]\s*unconfined/i.test(s)) add(idx, "DC008", "high", "security", "Security profile disabled (unconfined)", raw, "Remove unconfined overrides and enforce no-new-privileges:true.");
+    }
+    findings.sort((a, b) => a.line - b.line || SEVERITY_ORDER[b.severity] - SEVERITY_ORDER[a.severity] || a.ruleId.localeCompare(b.ruleId));
+    return { fileType: "compose", ...computeGrade(findings), findings };
+  }
+
+  let lastReport = null;
+
+  function detectMode(text, selected) {
+    if (selected === "dockerfile" || selected === "compose") return selected;
+    if (/^\s*services\s*:/m.test(text) && !/^\s*FROM\s+/m.test(text)) return "compose";
+    return "dockerfile";
+  }
+
+  function render(rep) {
+    lastReport = rep;
+    const gEl = document.getElementById("kpiGrade");
+    gEl.textContent = rep.grade + " (" + rep.score + "/100)";
+    gEl.className = "v grade-" + rep.grade.toLowerCase();
+    document.getElementById("kpiCritical").textContent = String(rep.critical);
+    document.getElementById("kpiHigh").textContent = String(rep.high);
+    document.getElementById("kpiWarn").textContent = String(rep.warn);
+
+    const box = document.getElementById("resultsContainer");
+    if (!rep.findings.length) {
+      box.innerHTML = '<p style="color:#34d399;margin:8px 0 0;">Grade A (100/100) &mdash; No security or image-bloat issues detected.</p>';
+      return;
+    }
+    let html = '<table><thead><tr><th>Line</th><th>Severity</th><th>Rule</th><th>Issue &amp; Fix</th></tr></thead><tbody>';
+    for (const f of rep.findings) {
+      html += '<tr><td>L' + f.line + '</td><td><span class="sev sev-' + f.severity + '">' + f.severity + '</span></td><td><code>' + esc(f.ruleId) + '</code></td><td><strong>' + esc(f.title) + '</strong><code class="code-snip">' + esc(f.snippet) + '</code><div class="tip">Fix: ' + esc(f.fixHint) + '</div></td></tr>';
+    }
+    html += '</tbody></table>';
+    box.innerHTML = html;
+  }
+
+  function runAudit() {
+    const text = document.getElementById("dockerInput").value;
+    if (!text.trim()) return;
+    const mode = detectMode(text, document.getElementById("modeSelect").value);
+    render(mode === "compose" ? auditCompose(text) : auditDockerfile(text));
+  }
+
+  function toMarkdown(rep) {
+    const lines = [
+      "### Dockerfile & Compose Security Audit (" + rep.fileType + ")",
+      "",
+      "**Grade:** **" + rep.grade + "** (" + rep.score + "/100) | Critical: " + rep.critical + " | High: " + rep.high + " | Bloat/Warn: " + rep.warn,
+      "",
+    ];
+    if (!rep.findings.length) {
+      lines.push("No issues detected.");
+    } else {
+      lines.push("| Line | Severity | Rule | Issue | Fix Hint |");
+      lines.push("| :---: | :---: | :---: | --- | --- |");
+      for (const f of rep.findings) {
+        lines.push("| L" + f.line + " | **" + f.severity.toUpperCase() + "** | " + "\x60" + f.ruleId + "\x60" + " | " + f.title.replace(/\|/g, "\\|") + " | " + f.fixHint.replace(/\|/g, "\\|") + " |");
+      }
+    }
+    return lines.join("\n");
+  }
+
+  document.getElementById("auditBtn").addEventListener("click", runAudit);
+  document.getElementById("sampleDfBtn").addEventListener("click", () => {
+    document.getElementById("modeSelect").value = "dockerfile";
+    document.getElementById("dockerInput").value = SAMPLE_DF;
+    runAudit();
+  });
+  document.getElementById("sampleComposeBtn").addEventListener("click", () => {
+    document.getElementById("modeSelect").value = "compose";
+    document.getElementById("dockerInput").value = SAMPLE_COMPOSE;
+    runAudit();
+  });
+  document.getElementById("clearBtn").addEventListener("click", () => {
+    document.getElementById("dockerInput").value = "";
+    document.getElementById("kpiGrade").textContent = "Ready";
+    document.getElementById("kpiGrade").className = "v";
+    document.getElementById("kpiCritical").textContent = "0";
+    document.getElementById("kpiHigh").textContent = "0";
+    document.getElementById("kpiWarn").textContent = "0";
+    document.getElementById("resultsContainer").innerHTML = "Paste a Dockerfile or docker-compose.yml, or click a sample button above to run an instant offline audit.";
+    lastReport = null;
+  });
+  document.getElementById("fileInput").addEventListener("change", (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      document.getElementById("dockerInput").value = String(reader.result || "");
+      const lower = file.name.toLowerCase();
+      if (lower.includes("compose")) document.getElementById("modeSelect").value = "compose";
+      else if (lower.includes("dockerfile")) document.getElementById("modeSelect").value = "dockerfile";
+      else document.getElementById("modeSelect").value = "auto";
+      runAudit();
+    };
+    reader.readAsText(file);
+  });
+  document.getElementById("copyMdBtn").addEventListener("click", async () => {
+    if (!lastReport) runAudit();
+    if (!lastReport) return;
+    const status = document.getElementById("copyStatus");
+    try {
+      await navigator.clipboard.writeText(toMarkdown(lastReport));
+      status.textContent = "Copied Markdown PR review comment!";
+      setTimeout(() => { status.textContent = ""; }, 2500);
+    } catch {
+      status.textContent = "Clipboard blocked — please copy manually.";
+    }
+  });
+})();
+</script>
+</body>
+</html>
